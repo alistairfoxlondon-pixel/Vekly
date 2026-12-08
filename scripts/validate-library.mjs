@@ -7,7 +7,7 @@ globalThis.DOMParser = dom.window.DOMParser;
 globalThis.XMLSerializer = dom.window.XMLSerializer;
 const server = await createServer({ configFile: './vite.config.ts', optimizeDeps: { noDiscovery: true, entries: [] }, server: { middlewareMode: true } });
 try {
-  const [{ HOLIDAY_ELEMENTS, HOLIDAY_TEMPLATES }, quality, exporter, svgSafety, catalog, elementSearch, templatePreview] = await Promise.all([
+  const [{ HOLIDAY_ELEMENTS, HOLIDAY_TEMPLATES }, quality, exporter, svgSafety, catalog, elementSearch, templatePreview, vectors, icons] = await Promise.all([
     server.ssrLoadModule('/src/lib/holiday.ts'),
     server.ssrLoadModule('/src/lib/assetQuality.ts'),
     server.ssrLoadModule('/src/lib/exporters.ts'),
@@ -15,6 +15,8 @@ try {
     server.ssrLoadModule('/src/lib/catalog.ts'),
     server.ssrLoadModule('/src/lib/assetSearch.ts'),
     server.ssrLoadModule('/src/lib/templatePreview.ts'),
+    server.ssrLoadModule('/src/lib/vectorTemplates.ts'),
+    server.ssrLoadModule('/src/lib/iconSet.ts'),
   ]);
   const elements = quality.inspectHolidayLibrary(HOLIDAY_ELEMENTS);
   const templates = quality.inspectHolidayTemplates(HOLIDAY_TEMPLATES);
@@ -82,6 +84,29 @@ try {
   assert.throws(() => templatePreview.createTemplatePreviewUrl({ ...previewCanvas, getObjects: () => [] }), /scene is empty/, 'empty previews fail visibly');
   assert.throws(() => templatePreview.createTemplatePreviewUrl({ ...previewCanvas, toSVG: () => '<svg xmlns="http://www.w3.org/2000/svg"/>' }), /no visible design objects/, 'blank preview is rejected instead of shown as success');
 
+  /* ---------------------------------------------------------- vector library */
+  const { VECTOR_TEMPLATES, VECTOR_FAMILIES, vectorSvg } = vectors;
+  assert.ok(VECTOR_TEMPLATES.length >= 500, `vector library must stay above 500 assets, found ${VECTOR_TEMPLATES.length}`);
+  assert.equal(new Set(VECTOR_TEMPLATES.map((x) => x.id)).size, VECTOR_TEMPLATES.length, 'unique vector asset IDs');
+  assert.equal(new Set(VECTOR_TEMPLATES.map((x) => x.title)).size, VECTOR_TEMPLATES.length, 'unique vector asset titles');
+  assert.ok(VECTOR_TEMPLATES.every((x) => VECTOR_FAMILIES.includes(x.family)), 'every vector asset belongs to a published family');
+  assert.ok(VECTOR_FAMILIES.every((family) => VECTOR_TEMPLATES.some((x) => x.family === family)), 'every published family has assets');
+  assert.ok(VECTOR_TEMPLATES.every((x) => !/[-\u2013\u2014]/.test(x.title)), 'vector titles carry no dashes');
+  assert.ok(icons.ICONS.length >= 70, 'icon set stays complete');
+  assert.ok(icons.ICONS.every((x) => !/[-\u2013\u2014]/.test(x.label)), 'icon labels carry no dashes');
+
+  const parser = new DOMParser();
+  const broken = [];
+  for (const asset of VECTOR_TEMPLATES) {
+    const svg = vectorSvg(asset.id);
+    if (!svg.trim().startsWith('<svg') || !svg.trim().endsWith('</svg>')) { broken.push(`${asset.id}: not a complete document`); continue; }
+    if (/<script|<foreignObject|onload=/i.test(svg)) { broken.push(`${asset.id}: active content`); continue; }
+    const doc = parser.parseFromString(svg, 'image/svg+xml');
+    if (doc.getElementsByTagName('parsererror').length > 0) broken.push(`${asset.id}: malformed markup`);
+    if (!doc.documentElement.getAttribute('viewBox')) broken.push(`${asset.id}: missing viewBox`);
+  }
+  assert.deepEqual(broken, [], `vector assets must be valid standalone SVG: ${broken.slice(0, 5).join('; ')}`);
+
   console.log(JSON.stringify({
     result: 'PASS',
     authoredElements: HOLIDAY_ELEMENTS.length,
@@ -91,7 +116,10 @@ try {
     exactOrPaintOnlyDuplicates: elements.filter((x) => x.originalityStatus === 'duplicate' || x.originalityStatus === 'near-duplicate').length,
     commercialApprovals: 0,
     searchHits: { elements: halloweenResults.length, templates: templateResults.length },
-    tests: 32,
+    vectorAssets: VECTOR_TEMPLATES.length,
+    vectorFamilies: VECTOR_FAMILIES.length,
+    icons: icons.ICONS.length,
+    tests: 35,
   }, null, 2));
 } finally {
   await server.close();

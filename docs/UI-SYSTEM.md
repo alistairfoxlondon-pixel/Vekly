@@ -39,13 +39,25 @@ everywhere; scrolling itself is unchanged.
 
 ## Vector library
 
-`src/lib/vectorTemplates.ts` builds 424 assets across eight families: emblems, monograms, seals,
-patterns, frames, labels, ribbons and awards. Everything is drawn with explicit geometry
-(rings, arcs, typographic bands, crafted motifs) and eight ink palettes, so nothing is randomised
-and every asset is identical in the card, the dialog and the editor. `vectorSvg(id)` caches the
-markup; assets are inserted as editable SVG groups.
+588 assets across ten families: emblems, monograms, seals, ornaments, patterns, frames, labels,
+ribbons, awards and alphabet marks. The catalogue lives in `src/lib/vectorTemplates.ts` and pulls
+generator sets from dedicated modules so a new pack never touches the catalogue file:
 
-Frames are 1200 × 1600, everything else 1200 × 1200.
+| Module | Adds |
+| --- | --- |
+| `src/lib/vector/kit.ts` | palettes, text metrics, arc text, rules, stars, leaf and petal primitives |
+| `src/lib/vector/ornaments.ts` | dividers, keylines, deco fan, corner rules, arch bracket, fern, sunburst, bead swag |
+| `src/lib/vector/patterns.ts` | honeycomb, circle lattice, gingham, triangle tile, running bond, fish scale |
+| `src/lib/vector/letters.ts` | A to Z lettermark badges in two optical styles |
+
+Everything is drawn with explicit geometry and eight ink palettes, so nothing is randomised and
+every asset is identical in the card, the dialog, the hero collage and the editor. `vectorSvg(id)`
+caches markup; assets are inserted as editable SVG groups and can be downloaded as standalone SVG
+from the preview dialog. Browse order is family first, then palette, which keeps a grid row full of
+different marks instead of eight recolours of the same one.
+
+Frames are 1200 × 1600, everything else 1200 × 1200. `npm run test:library` parses every asset and
+fails on a missing `viewBox`, malformed markup, active content or a dash in a title.
 
 ## Icon library
 

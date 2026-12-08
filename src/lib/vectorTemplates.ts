@@ -1,3 +1,9 @@
+import { PALETTES, SANS, SERIF, arcText, advance, esc, n, rule, star, stroke, type Palette, type VectorFamily, type VectorTemplate } from './vector/kit';
+
+export type { VectorFamily, VectorTemplate } from './vector/kit';
+import { ORNAMENT_RECIPES } from './vector/ornaments';
+import { PATTERN_RECIPES } from './vector/patterns';
+import { LETTER_RECIPES } from './vector/letters';
 /**
  * Vector asset library.
  *
@@ -10,135 +16,6 @@
  * seals, monograms, seamless patterns, frames, labels, ribbons and awards.
  */
 
-export type VectorFamily =
-  | 'Emblems'
-  | 'Monograms'
-  | 'Seals'
-  | 'Patterns'
-  | 'Frames'
-  | 'Labels'
-  | 'Ribbons'
-  | 'Awards';
-
-export interface VectorTemplate {
-  id: string;
-  title: string;
-  family: VectorFamily;
-  w: number;
-  h: number;
-}
-
-/* ------------------------------------------------------------------ palette */
-
-interface Palette {
-  name: string;
-  bg: string;
-  ink: string;
-  accent: string;
-  soft: string;
-}
-
-const PALETTES: Palette[] = [
-  { name: 'Noir', bg: '#12141a', ink: '#f4f1ea', accent: '#c9a227', soft: '#1d2029' },
-  { name: 'Ivory', bg: '#f6f1e7', ink: '#241f1a', accent: '#b08968', soft: '#e9e0d1' },
-  { name: 'Forest', bg: '#17332c', ink: '#f0ead9', accent: '#c8b78c', soft: '#204038' },
-  { name: 'Clay', bg: '#f5e6d8', ink: '#3f261c', accent: '#b4562f', soft: '#eed6c2' },
-  { name: 'Midnight', bg: '#111c33', ink: '#eef2f8', accent: '#8fb2e0', soft: '#1a2842' },
-  { name: 'Rose', bg: '#fbefF1', ink: '#3a1f2a', accent: '#bd6f88', soft: '#f2dde2' },
-  { name: 'Slate', bg: '#eef1f5', ink: '#1b2430', accent: '#4b6a88', soft: '#dde3ea' },
-  { name: 'Bone', bg: '#fbfaf7', ink: '#191919', accent: '#191919', soft: '#efeee9' },
-];
-
-/* ------------------------------------------------------------------ helpers */
-
-const n = (value: number) => Math.round(value * 100) / 100;
-
-const esc = (value: string) => value
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-const SANS = "'Inter','Helvetica Neue',Helvetica,Arial,sans-serif";
-const SERIF = "Georgia,'Times New Roman',serif";
-
-/** Advance width of a glyph in em units, used to space arc text evenly. */
-function advance(ch: string): number {
-  if (ch === ' ') return 0.28;
-  if ("ijlt.,:;'|!".includes(ch)) return 0.27;
-  if ('frI'.includes(ch)) return 0.38;
-  if ('mwMW'.includes(ch)) return 0.85;
-  if ('ABCDEFGHKLMNOPQRSTUVXYZ'.includes(ch)) return 0.68;
-  if ('abcdghkpqnouvxyz'.includes(ch)) return 0.55;
-  if ('0123456789'.includes(ch)) return 0.56;
-  return 0.42;
-}
-
-interface ArcOptions {
-  cx: number;
-  cy: number;
-  r: number;
-  size: number;
-  color: string;
-  tracking?: number;
-  weight?: number;
-  font?: string;
-  at?: 'top' | 'bottom';
-  spread?: number;
-  maxDeg?: number;
-}
-
-/**
- * Lay a label along a circle. Glyph rotation follows the tangent, and bottom
- * labels keep their tops pointing at the centre, which is the convention on
- * seals and badges.
- */
-function arcText(text: string, o: ArcOptions): string {
-  const font = o.font ?? SANS;
-  const weight = o.weight ?? 700;
-  const chars = [...text.toUpperCase()];
-  const rawTotal = chars.reduce((a, c) => a + advance(c), 0) * o.size;
-  const maxDeg = o.maxDeg ?? 132;
-  const fit = rawTotal / o.r * (180 / Math.PI) > maxDeg ? (maxDeg * Math.PI / 180) * o.r / rawTotal : 1;
-  const size = o.size * fit;
-  const tracking = ((o.tracking ?? 0) / 1000) * size;
-  const widths = chars.map((c) => advance(c) * size + tracking);
-  const total = widths.reduce((a, b) => a + b, 0) - tracking;
-  let cursor = -total / 2;
-  const out: string[] = [];
-  for (let i = 0; i < chars.length; i += 1) {
-    const mid = cursor + widths[i] / 2 - tracking / 2;
-    cursor += widths[i];
-    const deg = ((mid / o.r) * 180) / Math.PI + (o.spread ?? 0);
-    const ch = chars[i];
-    if (ch === ' ') continue;
-    const a = (deg * Math.PI) / 180;
-    if (o.at === 'bottom') {
-      const x = o.cx + o.r * Math.sin(a);
-      const y = o.cy + o.r * Math.cos(a);
-      out.push(`<text x="0" y="0" transform="translate(${n(x)} ${n(y)}) rotate(${n(-deg)})" font-family="${font}" font-size="${n(size)}" font-weight="${weight}" fill="${o.color}" text-anchor="middle" dominant-baseline="central">${esc(ch)}</text>`);
-    } else {
-      const x = o.cx + o.r * Math.sin(a);
-      const y = o.cy - o.r * Math.cos(a);
-      out.push(`<text x="0" y="0" transform="translate(${n(x)} ${n(y)}) rotate(${n(deg)})" font-family="${font}" font-size="${n(size)}" font-weight="${weight}" fill="${o.color}" text-anchor="middle" dominant-baseline="central">${esc(ch)}</text>`);
-    }
-  }
-  return out.join('');
-}
-
-/** Thin centred divider used inside labels, ribbons and awards. */
-const rule = (p: Palette, y: number, width = 220, size = 1200) =>
-  `<path d="M${n(size / 2 - width / 2)} ${y}h${width}" fill="none" stroke="${p.accent}" stroke-width="3"/>`;
-
-const line = (x: number, y: number, w: number, color: string, weight = 1, extra = '') =>
-  `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(weight)}" fill="${color}" ${extra}/>`;
-
-function star(cx: number, cy: number, points: number, outer: number, inner: number, fill: string, rotate = -90): string {
-  const pts: string[] = [];
-  for (let i = 0; i < points * 2; i += 1) {
-    const r = i % 2 === 0 ? outer : inner;
-    const a = ((i * 180) / points + rotate) * (Math.PI / 180);
-    pts.push(`${n(cx + r * Math.cos(a))},${n(cy + r * Math.sin(a))}`);
-  }
-  return `<polygon points="${pts.join(' ')}" fill="${fill}"/>`;
-}
 
 /* ------------------------------------------------------------------- motifs */
 
@@ -148,8 +25,6 @@ function star(cx: number, cy: number, points: number, outer: number, inner: numb
  */
 type Motif = (ink: string, accent: string) => string;
 
-const stroke = (color: string, width = 4.4) =>
-  `fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"`;
 
 const MOTIFS: Record<string, { label: string; draw: Motif }> = {
   coffee: {
@@ -530,7 +405,7 @@ function label(kind: LabelKind, p: Palette, id: string): string {
       ${brand(700, 'Botanica', 96)}
       ${rule(p, 760, 300)}
       <text x="600" y="830" font-family="${SANS}" font-size="28" font-weight="600" letter-spacing="14" fill="${p.ink}" text-anchor="middle" opacity=".8">EXTRACT NO. 04</text>
-      <text x="600" y="900" font-family="${SANS}" font-size="24" font-weight="500" letter-spacing="8" fill="${p.ink}" text-anchor="middle" opacity=".55">50 ML</text>`;
+      <text x="600" y="900" font-family="${SANS}" font-size="24" font-weight="500" letter-spacing="8" fill="${p.ink}" text-anchor="middle" opacity=".55">50 ML</text></svg>`;
   }
   if (kind === 'jar') {
     return `${head}
@@ -540,7 +415,7 @@ function label(kind: LabelKind, p: Palette, id: string): string {
       <text x="600" y="716" font-family="${SERIF}" font-size="62" font-weight="700" letter-spacing="5" fill="${p.ink}" text-anchor="middle">ROASTERY</text>
       ${rule(p, 758, 240)}
       <text x="600" y="824" font-family="${SANS}" font-size="24" font-weight="600" letter-spacing="11" fill="${p.ink}" text-anchor="middle" opacity=".75">SINGLE ORIGIN</text>
-      ${Array.from({ length: 5 }, (_, i) => star(492 + i * 54, 902, 5, 15, 6.5, p.accent)).join('')}`;
+      ${Array.from({ length: 5 }, (_, i) => star(492 + i * 54, 902, 5, 15, 6.5, p.accent)).join('')}</svg>`;
   }
   if (kind === 'price') {
     return `${head}
@@ -549,7 +424,7 @@ function label(kind: LabelKind, p: Palette, id: string): string {
       ${star(600, 470, 8, 90, 44, p.accent)}
       <text x="600" y="700" font-family="${SERIF}" font-size="120" font-weight="700" fill="${p.ink}" text-anchor="middle">100</text>
       ${rule(p, 760, 260)}
-      <text x="600" y="830" font-family="${SANS}" font-size="26" font-weight="600" letter-spacing="12" fill="${p.ink}" text-anchor="middle" opacity=".75">PERCENT PURE</text>`;
+      <text x="600" y="830" font-family="${SANS}" font-size="26" font-weight="600" letter-spacing="12" fill="${p.ink}" text-anchor="middle" opacity=".75">PERCENT PURE</text></svg>`;
   }
   return `${head}
     <rect x="220" y="360" width="760" height="520" rx="24" fill="${p.soft}" stroke="${p.ink}" stroke-width="6"/>
@@ -559,7 +434,7 @@ function label(kind: LabelKind, p: Palette, id: string): string {
     ${brand(560, 'Atelier', 92)}
     ${rule(p, 610, 280)}
     <text x="600" y="700" font-family="${SANS}" font-size="26" font-weight="600" letter-spacing="12" fill="${p.ink}" text-anchor="middle" opacity=".75">MADE IN PORTUGAL</text>
-    <text x="600" y="800" font-family="${SANS}" font-size="22" font-weight="500" letter-spacing="8" fill="${p.ink}" text-anchor="middle" opacity=".55">EST. 1987</text>`;
+    <text x="600" y="800" font-family="${SANS}" font-size="22" font-weight="500" letter-spacing="8" fill="${p.ink}" text-anchor="middle" opacity=".55">EST. 1987</text></svg>`;
 }
 
 /* ------------------------------------------------------------------- ribbons */
@@ -580,7 +455,7 @@ function ribbon(kind: RibbonKind, p: Palette, id: string): string {
       <rect x="290" y="330" width="620" height="540" fill="none" stroke="${p.bg}" stroke-width="2.4" opacity=".5"/>
       <text x="600" y="590" font-family="${SERIF}" font-size="96" font-weight="700" letter-spacing="8" fill="${p.bg}" text-anchor="middle">AWARD</text>
       <path d="M450 650h300" fill="none" stroke="${p.bg}" stroke-width="3" opacity=".7"/>
-      <text x="600" y="734" font-family="${SANS}" font-size="26" font-weight="600" letter-spacing="14" fill="${p.bg}" text-anchor="middle" opacity=".9">BEST IN SHOW</text>`;
+      <text x="600" y="734" font-family="${SANS}" font-size="26" font-weight="600" letter-spacing="14" fill="${p.bg}" text-anchor="middle" opacity=".9">BEST IN SHOW</text></svg>`;
   }
   if (kind === 'scroll') {
     return `${head}
@@ -590,7 +465,7 @@ function ribbon(kind: RibbonKind, p: Palette, id: string): string {
       <path d="M250 430h700" fill="none" stroke="${p.accent}" stroke-width="2.4"/>
       <path d="M250 710h700" fill="none" stroke="${p.accent}" stroke-width="2.4"/>
       <text x="600" y="600" font-family="${SERIF}" font-size="92" font-weight="700" letter-spacing="8" fill="${p.ink}" text-anchor="middle">SALE</text>
-      <text x="600" y="666" font-family="${SANS}" font-size="24" font-weight="600" letter-spacing="13" fill="${p.ink}" text-anchor="middle" opacity=".7">UP TO HALF PRICE</text>`;
+      <text x="600" y="666" font-family="${SANS}" font-size="24" font-weight="600" letter-spacing="13" fill="${p.ink}" text-anchor="middle" opacity=".7">UP TO HALF PRICE</text></svg>`;
   }
   if (kind === 'flags') {
     return `${head}
@@ -599,7 +474,7 @@ function ribbon(kind: RibbonKind, p: Palette, id: string): string {
         <path d="M${x} 300h180v320l-90-70-90 70z" fill="${i % 2 ? p.accent : p.ink}"/>
         ${star(x + 90, 420, 5, 34, 15, i % 2 ? p.ink : p.accent)}`).join('')}
       <text x="600" y="820" font-family="${SERIF}" font-size="80" font-weight="700" letter-spacing="8" fill="${p.ink}" text-anchor="middle">FESTIVE</text>
-      ${rule(p, 880, 280)}`;
+      ${rule(p, 880, 280)}</svg>`;
   }
   return `${head}
     ${Array.from({ length: 24 }, (_, i) => {
@@ -613,7 +488,7 @@ function ribbon(kind: RibbonKind, p: Palette, id: string): string {
     ${star(600, 470, 5, 62, 26, p.ink)}
     <text x="600" y="620" font-family="${SANS}" font-size="34" font-weight="700" letter-spacing="10" fill="${p.ink}" text-anchor="middle">PREMIUM</text>
     <path d="M534 770 500 1040l40-26 28 26 6-270z" fill="${p.accent}"/>
-    <path d="M666 770 700 1040l-40-26-28 26-6-270z" fill="${p.ink}"/>`;
+    <path d="M666 770 700 1040l-40-26-28 26-6-270z" fill="${p.ink}"/></svg>`;
 }
 
 /* --------------------------------------------------------------------- awards */
@@ -630,7 +505,7 @@ function award(kind: 'rosette' | 'medal' | 'crest' | 'seal', p: Palette, id: str
       <circle cx="600" cy="470" r="262" fill="none" stroke="${p.accent}" stroke-width="2.4"/>
       ${arcText('Award of Excellence', { cx: 600, cy: 470, r: 218, size: 38, color: p.ink, tracking: 160 })}
       ${star(600, 470, 5, 96, 40, p.accent)}
-      <text x="600" y="640" font-family="${SANS}" font-size="24" font-weight="600" letter-spacing="12" fill="${p.ink}" text-anchor="middle" opacity=".75">2026</text>`;
+      <text x="600" y="640" font-family="${SANS}" font-size="24" font-weight="600" letter-spacing="12" fill="${p.ink}" text-anchor="middle" opacity=".75">2026</text></svg>`;
   }
   if (kind === 'medal') {
     return `${head}
@@ -639,7 +514,7 @@ function award(kind: 'rosette' | 'medal' | 'crest' | 'seal', p: Palette, id: str
       <circle cx="600" cy="680" r="280" fill="${p.soft}" stroke="${p.ink}" stroke-width="8"/>
       <circle cx="600" cy="680" r="230" fill="none" stroke="${p.accent}" stroke-width="3"/>
       ${star(600, 620, 5, 110, 46, p.ink)}
-      <text x="600" y="830" font-family="${SANS}" font-size="28" font-weight="700" letter-spacing="12" fill="${p.ink}" text-anchor="middle">GOLD</text>`;
+      <text x="600" y="830" font-family="${SANS}" font-size="28" font-weight="700" letter-spacing="12" fill="${p.ink}" text-anchor="middle">GOLD</text></svg>`;
   }
   if (kind === 'crest') {
     const ticks = Array.from({ length: 48 }, (_, i) => {
@@ -654,7 +529,7 @@ function award(kind: 'rosette' | 'medal' | 'crest' | 'seal', p: Palette, id: str
     <circle cx="600" cy="600" r="330" fill="none" stroke="${p.ink}" stroke-width="2"/>
     <text x="600" y="600" font-family="${SERIF}" font-size="150" font-weight="700" fill="${p.ink}" text-anchor="middle" dominant-baseline="central">NO.1</text>
     ${rule(p, 700, 240)}
-    <text x="600" y="760" font-family="${SANS}" font-size="26" font-weight="600" letter-spacing="13" fill="${p.accent}" text-anchor="middle">BEST DESIGN</text>`;
+    <text x="600" y="760" font-family="${SANS}" font-size="26" font-weight="600" letter-spacing="13" fill="${p.accent}" text-anchor="middle">BEST DESIGN</text></svg>`;
   }
   return `${head}
     <circle cx="600" cy="600" r="420" fill="none" stroke="${p.ink}" stroke-width="6"/>
@@ -662,7 +537,7 @@ function award(kind: 'rosette' | 'medal' | 'crest' | 'seal', p: Palette, id: str
     ${arcText('Certificate of Quality', { cx: 600, cy: 600, r: 336, size: 40, color: p.ink, tracking: 180 })}
     ${arcText('Since 1998', { cx: 600, cy: 600, r: 336, size: 30, color: p.accent, tracking: 220, at: 'bottom' })}
     ${star(600, 560, 6, 100, 52, p.accent)}
-    <text x="600" y="760" font-family="${SERIF}" font-size="64" font-weight="700" letter-spacing="4" fill="${p.ink}" text-anchor="middle">PREMIUM</text>`;
+    <text x="600" y="760" font-family="${SERIF}" font-size="64" font-weight="700" letter-spacing="4" fill="${p.ink}" text-anchor="middle">PREMIUM</text></svg>`;
 }
 
 /* ------------------------------------------------------------------ monograms */
@@ -843,8 +718,24 @@ const AWARD_LABELS = { rosette: 'Rosette Award', medal: 'Gold Medal', crest: 'Cr
   });
 });
 
+RECIPES.push(...ORNAMENT_RECIPES, ...PATTERN_RECIPES, ...LETTER_RECIPES);
+
+const FAMILY_ORDER: VectorFamily[] = ['Emblems', 'Monograms', 'Seals', 'Ornaments', 'Patterns', 'Frames', 'Labels', 'Ribbons', 'Awards', 'Alphabet'];
+const PALETTE_ORDER = PALETTES.map((p) => p.name.toLowerCase());
+
+const paletteRank = (id: string) => {
+  const tail = id.slice(id.lastIndexOf('-') + 1);
+  const rank = PALETTE_ORDER.indexOf(tail);
+  return rank === -1 ? PALETTE_ORDER.length : rank;
+};
+
+RECIPES.sort((a, b) => {
+  const family = FAMILY_ORDER.indexOf(a.family) - FAMILY_ORDER.indexOf(b.family);
+  return family !== 0 ? family : paletteRank(a.id) - paletteRank(b.id);
+});
+
 export const VECTOR_TEMPLATES: VectorTemplate[] = RECIPES.map(({ id, title, family, w, h }) => ({ id, title, family, w, h }));
-export const VECTOR_FAMILIES: VectorFamily[] = ['Emblems', 'Monograms', 'Seals', 'Patterns', 'Frames', 'Labels', 'Ribbons', 'Awards'];
+export const VECTOR_FAMILIES: VectorFamily[] = FAMILY_ORDER;
 
 const cache = new Map<string, string>();
 
