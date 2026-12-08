@@ -1961,47 +1961,74 @@ export function getHalloweenTemplate(index: number): TemplateSpec {
     headlineFont: pair.headline, bodyFont: pair.body,
   };
 }
-export function searchTemplates(query: string, kind: string, offset: number, limit: number): TemplateSpec[] {
-  // offset = number of results to skip, limit = number to return.
-  const tokens = query.trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  if (!tokens.length && kind === 'All') {
-    return Array.from({ length: limit }, (_, j) => getTemplate(offset + j));
-  }
-  if (tokens.includes('halloween') || tokens.includes('spooky')) {
-    const out: TemplateSpec[] = [];
-    let idx = 0;
-    let skipped = 0;
-    let guard = 0;
-    while (out.length < limit && guard++ < (offset + limit) * 60 + 200) {
-      const t = getHalloweenTemplate(idx++);
-      if (kind !== 'All' && t.kind !== kind) continue;
-      const hay = `${t.title} ${t.subtitle} ${t.kind} ${MOTIF_LABELS[t.motifId] || ''}`.toLowerCase();
-      if (!tokens.every((tok) => tok === 'halloween' || tok === 'spooky' || hay.includes(tok))) continue;
-      if (skipped++ < offset) continue;
-      out.push(t);
+const TEMPLATE_SEARCH_SAMPLE_SIZE = 24000;
+const templateSearchPools = new Map<'general' | 'halloween', TemplateSpec[]>();
+const templateSearchResults = new Map<string, TemplateSpec[]>();
+function templateTokens(value: string): string[] {
+  return value.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+}
+function templateSearchPool(scope: 'general' | 'halloween'): TemplateSpec[] {
+  const cached = templateSearchPools.get(scope);
+  if (cached) return cached;
+  const pool = scope === 'halloween'
+    ? Array.from({ length: TEMPLATE_SEARCH_SAMPLE_SIZE }, (_, index) => getHalloweenTemplate(index))
+    : (() => {
+      const step = Math.max(1, Math.floor(TEMPLATE_COUNT / TEMPLATE_SEARCH_SAMPLE_SIZE));
+      return Array.from({ length: TEMPLATE_SEARCH_SAMPLE_SIZE }, (_, index) => getTemplate(index * step));
+    })();
+  templateSearchPools.set(scope, pool);
+  return pool;
+}
+function rankTemplateResults(query: string, kind: string): TemplateSpec[] {
+  const tokens = templateTokens(query);
+  const scope = tokens.includes('halloween') || tokens.includes('spooky') ? 'halloween' : 'general';
+  const cacheKey = `${scope}|${kind}|${tokens.join(' ')}`;
+  const cached = templateSearchResults.get(cacheKey);
+  if (cached) return cached;
+  const candidates: { spec: TemplateSpec; score: number; index: number }[] = [];
+  for (const spec of templateSearchPool(scope)) {
+    if (kind !== 'All' && spec.kind !== kind) continue;
+    const fields = [
+      templateTokens(`${spec.title} ${spec.subtitle} ${spec.industry}`),
+      templateTokens(spec.kind),
+      templateTokens(MOTIF_LABELS[spec.motifId] || spec.motifId),
+      templateTokens(spec.layout),
+      templateTokens(`${spec.headlineFont} ${spec.bodyFont}`),
+    ];
+    let score = 0;
+    let matched = true;
+    for (const token of tokens) {
+      const fieldIndex = fields.findIndex((field) => field.some((word) => word === token || (token.length >= 3 && word.startsWith(token))));
+      if (fieldIndex < 0) { matched = false; break; }
+      score += fieldIndex === 0 ? 12 : fieldIndex === 1 ? 6 : fieldIndex === 2 ? 4 : fieldIndex === 3 ? 2 : 1;
+      if (fields[fieldIndex].includes(token)) score += 1;
     }
-    return out;
+    if (!matched) continue;
+    const phrase = tokens.join(' ');
+    if (phrase && templateTokens(`${spec.title} ${spec.subtitle} ${spec.industry}`).join(' ').includes(phrase)) score += 10;
+    candidates.push({ spec, score, index: spec.index });
   }
-  const matches = (t: TemplateSpec) => {
-    if (kind !== 'All' && t.kind !== kind) return false;
-    if (!tokens.length) return true;
-    const hay = `${t.title} ${t.subtitle} ${t.industry} ${t.layout} ${t.kind} ${MOTIF_LABELS[t.motifId] || ''} ${t.headlineFont} ${t.bodyFont}`.toLowerCase();
-    return tokens.every((tok) => hay.includes(tok));
-  };
-  // Filtered browsing and keyword search sample evenly across the whole space,
-  // so results stay diverse and single token searches (coffee, heart, bebas) all work.
-  const SAMPLES = 24000;
-  const step = Math.max(1, Math.floor(TEMPLATE_COUNT / SAMPLES));
-  const out: TemplateSpec[] = [];
-  let skipped = 0;
-  for (let s = 0; s < SAMPLES; s++) {
-    const t = getTemplate(s * step);
-    if (!matches(t)) continue;
-    if (skipped < offset) { skipped++; continue; }
-    out.push(t);
-    if (out.length >= limit) break;
+  const ranked = candidates.sort((a, b) => b.score - a.score || a.index - b.index).map((item) => item.spec);
+  templateSearchResults.set(cacheKey, ranked);
+  if (templateSearchResults.size > 16) templateSearchResults.delete(templateSearchResults.keys().next().value!);
+  return ranked;
+}
+export function searchTemplates(query: string, kind: string, offset: number, limit: number): TemplateSpec[] {
+  // Unfiltered browse is direct and lazy; filtered results are exact token matches,
+  // relevance-ranked within a fixed, deterministic 24k candidate search index.
+  const tokens = templateTokens(query);
+  if (!tokens.length && kind === 'All') return Array.from({ length: limit }, (_, index) => getTemplate(offset + index));
+  if (!tokens.length) {
+    const ranked = rankTemplateResults('', kind);
+    return ranked.slice(offset, offset + limit);
   }
-  return out;
+  const ranked = rankTemplateResults(query, kind);
+  return ranked.slice(offset, offset + limit);
+}
+export function hasMoreTemplateResults(query: string, kind: string, loaded: number): boolean {
+  const tokens = templateTokens(query);
+  if (!tokens.length && kind === 'All') return loaded < TEMPLATE_COUNT;
+  return rankTemplateResults(query, kind).length > loaded;
 }
 export const SYSTEM_FONTS = [
   'Arial', 'Arial Black', 'Bahnschrift', 'Calibri', 'Cambria', 'Candara', 'Century Gothic',

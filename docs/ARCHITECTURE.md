@@ -25,17 +25,13 @@
 - **Background generation:** prompt → online image generation (Pollinations Flux, no key) with a local procedural
   gradient/mesh/pattern generator as offline fallback; either can be applied as the page background.
 
-## Creative library at scale (no billions of files on disk)
-Assets and templates are **generated from seeds**, not stored:
-- **Categories:** topics × asset-types × styles taxonomy → a generated catalog index of **1,536 categories**
-  (selected deterministically from the 5,184-combination taxonomy space). Metadata only; rendering is lazy.
-- **Variations:** motif (hand-authored SVG primitives) × palette × treatment (fill/outline/duotone/gradient)
-  × rotation/scale/composition → combinatorially billions/trillions of distinct results from one seed algorithm.
-- **Templates:** layout archetypes × palettes × topic copy × sizes → generated catalog index of **4,096 templates**;
-  the panel virtualizes (renders a page at a time). Clicking one materializes it as editable Fabric objects.
-- **Insertion:** elements enter the canvas as editable Fabric objects (paths/groups/text/shapes), never flattened pictures,
-  so every asset stays movable, recolorable, and exportable as vectors.
+## Creative library: index space is not a reviewed asset count
+The catalog is procedurally addressed and lazily rendered. Its large integer ranges describe seed/index spaces, **not** a count of stored, unique, quality-approved, legally cleared, or visually inspected designs. Seeded combinations can collide or produce weak compositions; they must not be marketed as unique assets. The seasonal source library currently contains 20 hand-authored SVG motifs and 12 curated holiday template compositions. The quality utility performs SVG structure/security checks and in-batch exact/paint-only duplicate checks, but never grants visual, cultural, originality, or legal approval. All entries remain `pending-human-review` and `not-cleared` for commercial use.
+
+Template search samples the indexed space on demand. Selected designs materialize as Fabric objects. SVG motifs are imported as editable objects/groups; ungrouping exposes individual shapes. The current index does not provide a durable asset database, batch-generation queue, persistent catalog index, asynchronous cancellation/retry, perceptual-image similarity, or a 100,000-item reviewed collection.
 
 ## Storage
-Projects serialize to Fabric JSON in `localStorage` (uploads stored as data URLs). The storage layer is isolated
-(`src/lib/projects.ts`) so it can be swapped for IndexedDB/cloud without touching the editor.
+Projects serialize to Fabric JSON in browser `localStorage` (uploads stored as data URLs), capped at 24 projects. Storage quota is browser-dependent; failed writes now surface as a save failure and leave the editor dirty. This is not a database, server sync, authentication system, or durable cloud backup. Large uploads can exceed quota; export the Vekly project file or remove uploads. An IndexedDB migration is a future option.
+
+## Vector export truth-in-labeling
+SVG is the native editable export. EPS is a limited PostScript conversion and now rejects known unsupported constructs rather than silently skipping raster images, transparency, paint servers, and several SVG effects; font mapping/geometry fidelity is still not a substitute for validating in a target vector editor. AI output is a vector PDF payload using an `.ai` extension, **not a native Illustrator-authored document** and without Illustrator-specific metadata. Export is not externally validated against Illustrator in this environment.

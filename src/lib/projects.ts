@@ -12,7 +12,9 @@ export function listProjects(): SavedProject[] {
 export function saveProject(p: SavedProject): SavedProject[] {
   const list = listProjects().filter((x) => x.id !== p.id);
   list.unshift(p);
-  try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 24))); } catch { /* quota exceeded, keep in memory only */ }
+  // Do not report a successful save when localStorage rejected the write (for
+  // example, because uploaded data URLs exhausted the browser quota).
+  localStorage.setItem(KEY, JSON.stringify(list.slice(0, 24)));
   return listProjects();
 }
 export function deleteProject(id: string) {
