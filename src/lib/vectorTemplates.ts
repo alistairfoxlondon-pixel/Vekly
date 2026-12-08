@@ -4,6 +4,7 @@ export type { VectorFamily, VectorTemplate } from './vector/kit';
 import { ORNAMENT_RECIPES } from './vector/ornaments';
 import { PATTERN_RECIPES } from './vector/patterns';
 import { LETTER_RECIPES } from './vector/letters';
+import { EXTRA_MOTIFS } from './vector/motifs';
 /**
  * Vector asset library.
  *
@@ -26,7 +27,7 @@ import { LETTER_RECIPES } from './vector/letters';
 type Motif = (ink: string, accent: string) => string;
 
 
-const MOTIFS: Record<string, { label: string; draw: Motif }> = {
+const MOTIFS: Record<string, { label: string; draw: Motif }> = { ...EXTRA_MOTIFS,
   coffee: {
     label: 'Coffee Roasters',
     draw: (ink, accent) => `
@@ -618,6 +619,12 @@ pushEmblem('crown', 'Premium Bar', 'Est. 1934', { note: 'Crafted' });
 pushEmblem('feather', 'Writing Co', 'Est. 1891', { note: 'Made By Hand' });
 pushEmblem('compass', 'Expedition', 'Est. 1908', { note: 'True North' });
 pushEmblem('scissors', 'Barber Shop', 'Est. 2014', { note: 'Sharp Cuts' });
+pushEmblem('glass', 'Wine Bar', 'Est. 1996', { note: 'By The Glass' });
+pushEmblem('note', 'Sound Studio', 'Est. 2009', { note: 'Recorded Live' });
+pushEmblem('bike', 'Cycle Club', 'Est. 2003', { note: 'Ride Together' });
+pushEmblem('book', 'Independent Press', 'Est. 1971', { note: 'First Editions' });
+pushEmblem('hammer', 'Workshop', 'Est. 1988', { note: 'Built By Hand' });
+pushEmblem('plane', 'Aero Club', 'Est. 1932', { note: 'Clear Skies' });
 
 PALETTES.forEach((p, i) => {
   const monograms = ['VE', 'AK', 'LM'] as const;
