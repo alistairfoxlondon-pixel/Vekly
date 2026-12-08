@@ -92,6 +92,10 @@ try {
   assert.ok(VECTOR_TEMPLATES.every((x) => VECTOR_FAMILIES.includes(x.family)), 'every vector asset belongs to a published family');
   assert.ok(VECTOR_FAMILIES.every((family) => VECTOR_TEMPLATES.some((x) => x.family === family)), 'every published family has assets');
   assert.ok(VECTOR_TEMPLATES.every((x) => !/[-\u2013\u2014]/.test(x.title)), 'vector titles carry no dashes');
+  assert.ok(VECTOR_TEMPLATES.every((x) => x.keywords.trim().length > 3), 'every vector asset carries search keywords');
+  const searchable = (x) => `${x.title} ${x.family} ${x.keywords}`.toLowerCase();
+  assert.ok(VECTOR_TEMPLATES.filter((x) => searchable(x).includes('logo')).length > 50, 'synonym search reaches badges and marks');
+  assert.ok(VECTOR_TEMPLATES.filter((x) => searchable(x).includes('seamless')).length > 100, 'synonym search reaches every pattern');
   assert.ok(icons.ICONS.length >= 70, 'icon set stays complete');
   assert.ok(icons.ICONS.every((x) => !/[-\u2013\u2014]/.test(x.label)), 'icon labels carry no dashes');
 
@@ -119,7 +123,7 @@ try {
     vectorAssets: VECTOR_TEMPLATES.length,
     vectorFamilies: VECTOR_FAMILIES.length,
     icons: icons.ICONS.length,
-    tests: 35,
+    tests: 38,
   }, null, 2));
 } finally {
   await server.close();

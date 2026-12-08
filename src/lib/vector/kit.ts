@@ -17,7 +17,6 @@ export type VectorFamily =
   | 'Awards'
   | 'Badges'
   | 'Ornaments'
-  | 'Sheets'
   | 'Alphabet';
 
 export interface VectorTemplate {
@@ -26,6 +25,8 @@ export interface VectorTemplate {
   family: VectorFamily;
   w: number;
   h: number;
+  /** Extra words the search can match, beyond the title and family name. */
+  keywords: string;
 }
 
 /** A generated asset plus its renderer. */
@@ -37,6 +38,24 @@ export interface VectorRecipe {
   h: number;
   render: () => string;
 }
+
+/**
+ * Plain language synonyms per family. Stock buyers search for what a shape is
+ * used for, not what it is called, so the badge family answers to "logo" too.
+ */
+export const FAMILY_KEYWORDS: Record<VectorFamily, string> = {
+  Emblems: 'badge logo crest stamp insignia vintage circular seal mark brand',
+  Monograms: 'monogram initials letter mark logo emblem lettermark',
+  Seals: 'seal stamp certificate certified approval award',
+  Ornaments: 'ornament divider rule flourish border decoration stationery',
+  Patterns: 'pattern seamless tile texture background repeat print',
+  Frames: 'frame border page certificate stationery margin',
+  Labels: 'label tag sticker packaging jar bottle product',
+  Ribbons: 'ribbon banner flag bunting badge sash',
+  Awards: 'award medal trophy rosette prize winner',
+  Badges: 'badge shield crest patch logo emblem stamp',
+  Alphabet: 'letter alphabet monogram initial logo lettermark type',
+};
 
 /* ------------------------------------------------------------------ palette */
 

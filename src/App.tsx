@@ -970,7 +970,7 @@ export default function App() {
   if (view === 'home') {
     const term = deferredHomeQuery.trim().toLowerCase();
     const vectors = VECTOR_TEMPLATES.filter((t) => (vectorFamily === 'All' || t.family === vectorFamily)
-      && (!term || `${t.title} ${t.family}`.toLowerCase().includes(term)));
+      && (!term || `${t.title} ${t.family} ${t.keywords}`.toLowerCase().includes(term)));
     const jumpTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     const goFamily = (family: 'All' | VectorTemplate['family']) => {
       setVectorFamily(family);
@@ -1130,7 +1130,7 @@ export default function App() {
   /* ================= EDITOR ================= */
   const panelTerm = deferredPanelQuery.trim().toLowerCase();
   const panelVectors = VECTOR_TEMPLATES.filter((t) => (vectorFamily === 'All' || t.family === vectorFamily)
-    && (!panelTerm || `${t.title} ${t.family}`.toLowerCase().includes(panelTerm)));
+    && (!panelTerm || `${t.title} ${t.family} ${t.keywords}`.toLowerCase().includes(panelTerm)));
   const rail: { id: Tab; label: string; icon: any }[] = [
     { id: 'templates', label: 'Templates', icon: Shapes },
     { id: 'elements', label: 'Elements', icon: Star },

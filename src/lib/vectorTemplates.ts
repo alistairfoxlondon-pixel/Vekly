@@ -1,4 +1,4 @@
-import { PALETTES, SANS, SERIF, arcText, advance, esc, n, rule, star, stroke, type Palette, type VectorFamily, type VectorTemplate } from './vector/kit';
+import { FAMILY_KEYWORDS, PALETTES, SANS, SERIF, arcText, advance, esc, n, rule, star, stroke, type Palette, type VectorFamily, type VectorTemplate } from './vector/kit';
 
 export type { VectorFamily, VectorTemplate } from './vector/kit';
 import { ORNAMENT_RECIPES } from './vector/ornaments';
@@ -743,7 +743,7 @@ RECIPES.sort((a, b) => {
   return family !== 0 ? family : paletteRank(a.id) - paletteRank(b.id);
 });
 
-export const VECTOR_TEMPLATES: VectorTemplate[] = RECIPES.map(({ id, title, family, w, h }) => ({ id, title, family, w, h }));
+export const VECTOR_TEMPLATES: VectorTemplate[] = RECIPES.map(({ id, title, family, w, h }) => ({ id, title, family, w, h, keywords: FAMILY_KEYWORDS[family] }));
 export const VECTOR_FAMILIES: VectorFamily[] = FAMILY_ORDER;
 
 const cache = new Map<string, string>();
