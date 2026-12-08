@@ -1033,7 +1033,7 @@ export default function App() {
         <nav className="rail">
           {rail.map((r) => {
             const Icon = r.icon;
-            return <button key={r.id} className={`rail-btn ${tab === r.id ? 'on' : ''}`} onClick={() => { setTab(r.id); setPanelOpen(true); }}><Icon size={20} /><span>{r.label}</span></button>;
+            return <button key={r.id} className={`rail-btn ${tab === r.id ? 'on' : ''}`} aria-pressed={tab === r.id} onClick={() => { setTab(r.id); setPanelOpen(true); }}><Icon size={20} /><span>{r.label}</span></button>;
           })}
           <button className="rail-btn rail-toggle" title={panelOpen ? 'Hide panel' : 'Show panel'} onClick={() => setPanelOpen((v) => !v)}>
             {panelOpen ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}<span>{panelOpen ? 'Hide' : 'Show'}</span>
@@ -1098,7 +1098,7 @@ export default function App() {
                     <button className={`chip ${libFamily === 'all' ? 'on' : ''}`} onClick={() => { setLibFamily('all'); setLibOffset(0); }}>All</button>
                     <button className={`chip ${libFamily === 'motifs' ? 'on' : ''}`} onClick={() => { setLibFamily('motifs'); setLibOffset(0); }}>Holiday motifs</button>
                     {LIBRARY_FAMILIES.map((f) => (
-                      <button key={f.id} className={`chip ${libFamily === f.id ? 'on' : ''}`} onClick={() => { setLibFamily(f.id); setLibOffset(0); }}>{f.label}</button>
+                      <button key={f.id} className={`chip ${libFamily === f.id ? 'on' : ''}`} aria-pressed={libFamily === f.id} onClick={() => { setLibFamily(f.id); setLibOffset(0); }}>{f.label}</button>
                     ))}
                   </div>
                   <div className="asset-grid">
@@ -1133,7 +1133,7 @@ export default function App() {
               <div className="search-box"><Search size={15} /><input value={fontQuery} onChange={(e) => setFontQuery(e.target.value)} placeholder="Search fonts" /></div>
               <div className="chip-row">
                 {(['All', ...FONT_CATEGORIES] as const).map((cat) => (
-                  <button key={cat} className={`chip ${fontCat === cat ? 'on' : ''}`} onClick={() => { setFontCat(cat); ensureFontGroupLoaded(cat); }}>{cat}</button>
+                  <button key={cat} className={`chip ${fontCat === cat ? 'on' : ''}`} aria-pressed={fontCat === cat} onClick={() => { setFontCat(cat); ensureFontGroupLoaded(cat); }}>{cat}</button>
                 ))}
               </div>
               <div className="font-list">
@@ -1174,8 +1174,9 @@ export default function App() {
               <h3>Brand</h3>
               <h4 className="panel-sub">Colors</h4>
               {PALETTES.map((p) => (
-                <button key={p.name} className="palette-row" title={p.name} onClick={() => { if (act && !isImage) mutate({ fill: p.colors[0] }); else showToast('Select a shape or text'); }}>
+                <button key={p.name} className="palette-row" title={`Apply ${p.name}`} onClick={() => { if (act && !isImage) mutate({ fill: p.colors[0] }); else showToast('Select a shape or text first'); }}>
                   <span className="swatches">{p.colors.map((c) => <i key={c} style={{ background: c }} />)}</span>
+                  <span className="palette-name">{p.name}</span>
                 </button>
               ))}
               <h4 className="panel-sub">Marks</h4>
