@@ -1969,13 +1969,15 @@ export function searchTemplates(query: string, kind: string, offset: number, lim
   }
   if (tokens.includes('halloween') || tokens.includes('spooky')) {
     const out: TemplateSpec[] = [];
-    let idx = offset;
+    let idx = 0;
+    let skipped = 0;
     let guard = 0;
-    while (out.length < limit && guard++ < limit * 60 + 200) {
+    while (out.length < limit && guard++ < (offset + limit) * 60 + 200) {
       const t = getHalloweenTemplate(idx++);
       if (kind !== 'All' && t.kind !== kind) continue;
       const hay = `${t.title} ${t.subtitle} ${t.kind} ${MOTIF_LABELS[t.motifId] || ''}`.toLowerCase();
       if (!tokens.every((tok) => tok === 'halloween' || tok === 'spooky' || hay.includes(tok))) continue;
+      if (skipped++ < offset) continue;
       out.push(t);
     }
     return out;
