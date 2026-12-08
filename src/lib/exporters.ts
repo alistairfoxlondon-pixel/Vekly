@@ -80,12 +80,8 @@ export async function buildVectorPdf(canvas: AnyCanvas): Promise<Blob> {
     await svg2pdf(doc, parseSvg(svgStr), { x: 0, y: 0, width: w, height: h });
     return doc.output('blob');
   } catch (err) {
-    console.error('svg2pdf vector conversion failed; retrying without raster images', err);
-    const doc2: any = makeDoc();
-    const svgEl = parseSvg(svgStr);
-    svgEl.querySelectorAll('image').forEach((n) => n.remove());
-    await svg2pdf(doc2, svgEl, { x: 0, y: 0, width: w, height: h });
-    return doc2.output('blob');
+    console.error('Vector PDF conversion failed', err);
+    throw new Error('Vector export failed. No objects were removed; try SVG or the project format.');
   }
 }
 export async function exportAI(canvas: AnyCanvas, title: string) {

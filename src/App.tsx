@@ -16,6 +16,7 @@ import {
   assetSvg, ensureFontLoaded, getAsset, getFamilyElement, getGeneratedElement, getHalloweenFamilyElement, getPalette, getTemplate, preloadFontPreviews, rngFor, searchTemplates,
   type AssetSpec, type TemplateKind, type TemplateSpec,
 } from './lib/catalog';
+import { HOLIDAY_ELEMENTS, HOLIDAY_TEMPLATES } from './lib/holiday';
 import { generateAiBackground, proceduralBackground, removeBackgroundAI, srcToDataURL, upscaleAI } from './lib/ai';
 import { exportAI, exportEPS, exportJSON, exportPDF, exportPSD, exportRaster, exportSVG } from './lib/exporters';
 import { deleteProject, listProjects, saveProject, uid, type SavedProject } from './lib/projects';
@@ -45,10 +46,19 @@ function starPoints(cx: number, cy: number, outer: number, inner: number, n = 5)
   }
   return pts;
 }
+const curatedTemplates: TemplateSpec[] = HOLIDAY_TEMPLATES.map((t, i) => ({
+  index: -i - 1, kind: t.kind, ...TEMPLATE_KINDS[t.kind], paletteIndex: 0,
+  layout: t.layout, industry: t.event, title: t.title, subtitle: t.subtitle, cta: t.cta,
+  motifId: t.motif, headlineFont: 'Georgia', bodyFont: 'Arial',
+}));
+
 function TemplatePreview({ spec, h = 168 }: { spec: TemplateSpec; h?: number }) {
+  const curated = spec.index < 0 ? HOLIDAY_TEMPLATES[-spec.index - 1] : undefined;
+  const curatedMotif = curated && HOLIDAY_ELEMENTS.find((item) => item.id === curated.motif);
   const pal = getPalette(spec.paletteIndex);
   const motif = getAsset(spec.index, 3);
   const svg = assetSvg({ ...motif, motifId: spec.motifId, paletteIndex: spec.paletteIndex, rotation: 0, cluster: false });
+  if (curated && curatedMotif) return <div className="curated-thumb" style={{ height: h, background: curated.background, color: curated.ink }}><span className="curated-thumb-motif" dangerouslySetInnerHTML={{ __html: curatedMotif.svg }} /><span className="curated-thumb-event" style={{ color: curated.accent }}>{curated.event}</span><strong>{curated.title}</strong><small>{curated.subtitle}</small></div>;
   const blockClass = spec.layout.includes('Bottom') ? 'tpl-block bottom'
     : spec.layout.includes('Top') ? 'tpl-block top'
     : spec.layout.includes('Split') || spec.layout.includes('Side') || spec.layout.includes('Rail') ? 'tpl-block' : '';
@@ -73,18 +83,19 @@ function InfiniteLoader({ onLoadMore }: { onLoadMore: () => void }) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    let timer: number | undefined;
     const ob = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting) || busyRef.current) return;
       busyRef.current = true;
       setBusy(true);
-      window.setTimeout(() => {
+      timer = window.setTimeout(() => {
         cbRef.current();
         busyRef.current = false;
         setBusy(false);
       }, 450);
     }, { rootMargin: '260px' });
     ob.observe(el);
-    return () => ob.disconnect();
+    return () => { ob.disconnect(); window.clearTimeout(timer); };
   }, []);
   return (
     <div ref={ref} className="load-more">
@@ -95,6 +106,9 @@ function InfiniteLoader({ onLoadMore }: { onLoadMore: () => void }) {
 
 export default function App() {
   const [view, setView] = useState<'home' | 'editor'>('home');
+  const [previewSpec, setPreviewSpec] = useState<TemplateSpec | null>(null);
+  const [previewImage, setPreviewImage] = useState('');
+  const [previewError, setPreviewError] = useState(false);
   const [tab, setTab] = useState<Tab>('templates');
   const [title, setTitle] = useState('Untitled design');
   const [design, setDesign] = useState({ w: 800, h: 1100 });
@@ -229,7 +243,7 @@ export default function App() {
     if (!objects?.length) return null;
     let group: any;
     try { group = fabricUtil.groupSVGElements(objects, parsed.options); }
-    catch { group = objects[0]; }
+    catch (error) { console.error('Could not group SVG objects', error); showToast('Element could not be added'); return null; }
     if (!group) return null;
     tag(group, name, 'element');
     group.set({ left: x, top: y, originX: 'center', originY: 'center' });
@@ -295,7 +309,7 @@ export default function App() {
     cv.getObjects().filter((o: any) => ['__bg', '__bgImg'].includes(o.name)).forEach((o: any) => cv.remove(o));
     const bg: any = new Rect({ left: 0, top: 0, width: w, height: h, fill, name: '__bg', vxType: 'background', selectable: true, evented: false, lockMovementX: true, lockMovementY: true, lockRotation: true, lockScalingX: true, lockScalingY: true });
     if (typeof fill === 'string') setPageBg(fill);
-    tag(bg, name, 'background'); cv.add(bg); cv.sendObjectToBack(bg); cv.requestRenderAll(); bump();
+    tag(bg, name, 'background'); bg.set('name', '__bg'); cv.add(bg); cv.sendObjectToBack(bg); cv.requestRenderAll(); bump();
   }
   function resizePage(w: number, h: number) {
     const cv = c(); if (!cv) return;
@@ -306,16 +320,52 @@ export default function App() {
   }
 
   /* ---------------- templates / blank / starter ---------------- */
-  async function applyTemplate(spec: TemplateSpec) {
-    const cv = c(); if (!cv) return;
+  async function renderTemplate(cv: Canvas, spec: TemplateSpec) {
     const pal = getPalette(spec.paletteIndex);
     const L = spec.layout;
-    applyingRef.current = true;
-    try {
-      const w = spec.w, h = spec.h, short = Math.min(w, h);
-      setDesignSize(w, h);
-      cv.clear(); cv.backgroundColor = pal.colors[4];
-      setBackground(pal.colors[4], 'Background');
+    const w = spec.w, h = spec.h, short = Math.min(w, h);
+    cv.setDimensions({ width: w, height: h });
+    cv.clear(); cv.backgroundColor = pal.colors[4];
+    const bg = new Rect({ left: 0, top: 0, width: w, height: h, fill: pal.colors[4], name: 'Background', selectable: true, evented: false, lockMovementX: true, lockMovementY: true, lockRotation: true, lockScalingX: true, lockScalingY: true });
+    tag(bg, 'Background', 'background'); bg.set('name', '__bg'); cv.add(bg);
+    async function addTemplateSvg(svg: string, size: number, x: number, y: number, name: string) {
+      const parsed = await loadSVGFromString(svg);
+      const objects = parsed.objects.filter((o): o is NonNullable<typeof o> => o !== null);
+      if (!objects.length) throw new Error('Template motif could not be loaded');
+      const group = fabricUtil.groupSVGElements(objects, parsed.options);
+      tag(group, name, 'element');
+      group.set({ left: x, top: y, originX: 'center', originY: 'center' });
+      group.scaleToWidth(size); cv.add(group);
+    }
+    const curated = spec.index < 0 ? HOLIDAY_TEMPLATES[-spec.index - 1] : undefined;
+    if (curated) {
+      const motif = HOLIDAY_ELEMENTS.find((item) => item.id === curated.motif);
+      if (!motif) throw new Error('Collection motif not found');
+      bg.set('fill', curated.background); cv.backgroundColor = curated.background;
+      const unit = Math.min(w, h);
+      const isSplit = curated.layout === 'split';
+      const margin = w * 0.085;
+      if (curated.layout === 'frame') cv.add(new Rect({ left: margin * 0.65, top: margin * 0.65, width: w - margin * 1.3, height: h - margin * 1.3, fill: 'transparent', stroke: curated.accent, strokeWidth: unit * 0.003, name: 'Frame' }));
+      if (curated.layout === 'arch') cv.add(new Rect({ left: w * 0.22, top: h * 0.065, width: w * 0.56, height: h * 0.35, rx: w * 0.28, ry: w * 0.28, fill: curated.accent, opacity: 0.14, name: 'Arch' }));
+      if (isSplit) cv.add(new Rect({ left: w * 0.56, top: 0, width: w * 0.44, height: h, fill: curated.accent, opacity: 0.12, name: 'Side panel' }));
+      await addTemplateSvg(motif.svg, unit * (isSplit ? 0.35 : 0.32), isSplit ? w * 0.78 : w / 2, h * (isSplit ? 0.41 : 0.235), 'Illustration');
+      const textWidth = isSplit ? w * 0.44 : w * 0.78;
+      const x = isSplit ? margin : w / 2;
+      const origin = isSplit ? 'left' : 'center';
+      const align = isSplit ? 'left' : 'center';
+      let y = h * (isSplit ? 0.18 : 0.46);
+      const addText = (text: string, fontSize: number, color: string, name: string, opts: Record<string, unknown> = {}) => {
+        const object = new Textbox(text, { left: x, top: y, width: textWidth, originX: origin, fontSize, fill: color, textAlign: align, ...opts });
+        tag(object, name, 'textbox'); cv.add(object); y += object.height + unit * 0.035; return object;
+      };
+      addText(curated.event, unit * 0.022, curated.accent, 'Event', { fontFamily: 'Arial', fontWeight: 'bold', charSpacing: 100 });
+      addText(curated.title, unit * (isSplit ? 0.067 : 0.073), curated.ink, 'Headline', { fontFamily: 'Georgia', fontWeight: 'bold', lineHeight: 1.08 });
+      addText(curated.subtitle, unit * 0.029, curated.ink, 'Subheading', { fontFamily: 'Arial', lineHeight: 1.3 });
+      cv.add(new Rect({ left: isSplit ? x : x - unit * 0.05, top: y, width: unit * 0.1, height: Math.max(2, unit * 0.004), fill: curated.accent, name: 'Divider' }));
+      y += unit * 0.035;
+      addText(curated.cta, unit * 0.019, curated.accent, 'Details', { fontFamily: 'Arial', fontWeight: 'bold', charSpacing: 60 });
+      cv.discardActiveObject(); cv.requestRenderAll(); return;
+    }
       const side = /Split|Side|Rail|Two Column|Overlay|Grid/.test(L);
       const left = /Editorial|Left/.test(L);
       const centered = !side && !left;
@@ -465,12 +515,12 @@ export default function App() {
       const motifX = centered ? w / 2 : side ? w * 0.79 : w * 0.78;
       const motifY = h * (centered ? 0.22 : 0.36);
       const motifSvg = assetSvg({ id: 't', categoryIndex: spec.index, motifId: spec.motifId, label: spec.industry, paletteIndex: spec.paletteIndex + 5, mode: 'duotone', rotation: 0, cluster: false });
-      await addSvgString(motifSvg, motifSize, motifX, motifY, spec.industry);
+      await addTemplateSvg(motifSvg, motifSize, motifX, motifY, spec.industry);
       if (/Collage|Scatter/.test(L)) {
         const m2 = MOTIFS[(spec.index + 11) % MOTIFS.length];
         const m3 = MOTIFS[(spec.index + 23) % MOTIFS.length];
-        await addSvgString(assetSvg({ id: 't2', categoryIndex: 1, motifId: m2.id, label: m2.label, paletteIndex: spec.paletteIndex + 9, mode: 'filled', rotation: 12, cluster: false }), motifSize * 0.4, w * 0.15, h * 0.2, m2.label);
-        await addSvgString(assetSvg({ id: 't3', categoryIndex: 2, motifId: m3.id, label: m3.label, paletteIndex: spec.paletteIndex + 17, mode: 'outline', rotation: -8, cluster: false }), motifSize * 0.34, w * 0.88, h * 0.6, m3.label);
+        await addTemplateSvg(assetSvg({ id: 't2', categoryIndex: 1, motifId: m2.id, label: m2.label, paletteIndex: spec.paletteIndex + 9, mode: 'filled', rotation: 12, cluster: false }), motifSize * 0.4, w * 0.15, h * 0.2, m2.label);
+        await addTemplateSvg(assetSvg({ id: 't3', categoryIndex: 2, motifId: m3.id, label: m3.label, paletteIndex: spec.paletteIndex + 17, mode: 'outline', rotation: -8, cluster: false }), motifSize * 0.34, w * 0.88, h * 0.6, m3.label);
       }
       cv.discardActiveObject();
       const gap = short * 0.018;
@@ -499,16 +549,26 @@ export default function App() {
       const sub = new Textbox(spec.subtitle, { left: tx, top: y, width: textW * 0.92, originX: centered ? 'center' : 'left', fontSize: Math.max(15, short * 0.03), fontFamily: bodyFont, fill: pal.colors[3], opacity: 0.72, textAlign: align });
       tag(sub, 'Subheading', 'textbox'); cv.add(sub); y += sub.height + gap * 1.4;
       const ctaSize = Math.max(14, short * 0.028);
-      const ctaText = new Textbox(spec.cta, { left: tx, top: y + short * 0.02, originX: 'center', width: textW * 0.6, fontSize: ctaSize, fontFamily: bodyFont, fontWeight: 'bold', fill: textOn(pal.colors[0]), textAlign: 'center' });
+      const ctaX = centered ? tx : tx + textW * 0.3;
+      const ctaText = new Textbox(spec.cta, { left: ctaX, top: y + short * 0.02, originX: 'center', width: textW * 0.6, fontSize: ctaSize, fontFamily: bodyFont, fontWeight: 'bold', fill: textOn(pal.colors[0]), textAlign: 'center' });
       const padX = short * 0.035, padY = short * 0.018;
       const btnW = Math.min(textW, ctaText.width + padX * 2), btnH = ctaText.height + padY * 2;
-      const btn = new Rect({ left: tx, top: y, width: btnW, height: btnH, fill: pal.colors[0], originX: 'center', name: 'Button background' });
+      const btn = new Rect({ left: ctaX, top: y, width: btnW, height: btnH, fill: pal.colors[0], originX: 'center', name: 'Button background' });
       btn.setCoords();
       ctaText.set({ top: y + btnH / 2, originY: 'center' });
       tag(btn, 'Button background', 'shape'); tag(ctaText, 'Button text', 'textbox');
       cv.add(btn); cv.add(ctaText);
       cv.discardActiveObject();
       cv.requestRenderAll();
+  }
+  async function applyTemplate(spec: TemplateSpec) {
+    const cv = c(); if (!cv) return;
+    applyingRef.current = true;
+    try {
+      await renderTemplate(cv, spec);
+      const { w, h } = spec;
+      setDesignSize(w, h);
+      setPageBg(spec.index < 0 ? HOLIDAY_TEMPLATES[-spec.index - 1].background : getPalette(spec.paletteIndex).colors[4]);
       pagesRef.current = [{ json: serialize(), w, h }];
       setPageMeta([{ w, h }]); currentPageRef.current = 0; setCurrentPage(0);
       setTitle(spec.title);
@@ -808,7 +868,7 @@ export default function App() {
     if (!tokens.length) return null;
     const match = (s: string) => { const low = s.toLowerCase(); return tokens.every((t) => low.includes(t)); };
     const modes: AssetSpec['mode'][] = ['filled', 'duotone', 'outline', 'filled'];
-    const out: { svg: string; label: string }[] = [];
+    const out: { svg: string; label: string }[] = HOLIDAY_ELEMENTS.filter((item) => match(item.label));
     for (const m of MOTIFS) {
       if (!match(`${m.label} ${m.id}`)) continue;
       for (let v = 0; v < 4; v++) {
@@ -836,6 +896,33 @@ export default function App() {
   function openTemplate(spec: TemplateSpec) { pendingRef.current = { kind: 'template', spec }; setView('editor'); if (canvasRef.current) window.setTimeout(() => void applyPending(), 30); }
   function openBlank(w: number, h: number, label: string) { pendingRef.current = { kind: 'blank', w, h, label }; projectIdRef.current = uid(); setView('editor'); if (canvasRef.current) window.setTimeout(() => void applyPending(), 30); }
   function openProject(p: SavedProject) { pendingRef.current = { kind: 'project', project: p }; setView('editor'); if (canvasRef.current) window.setTimeout(() => void applyPending(), 30); }
+
+  useEffect(() => {
+    if (!previewSpec) return;
+    let cancelled = false;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setPreviewSpec(null); };
+    window.addEventListener('keydown', onKeyDown);
+    setPreviewImage(''); setPreviewError(false);
+    const canvas = new Canvas(document.createElement('canvas'), { enableRetinaScaling: false });
+    void (async () => {
+      try {
+        await renderTemplate(canvas, previewSpec);
+        if (!cancelled) setPreviewImage(canvas.toDataURL({ format: 'png', multiplier: Math.min(1, 900 / Math.max(previewSpec.w, previewSpec.h)) }));
+      } catch (error) {
+        console.error('Template preview failed', error);
+        if (!cancelled) setPreviewError(true);
+      } finally { await canvas.dispose(); }
+    })();
+    return () => { cancelled = true; window.removeEventListener('keydown', onKeyDown); };
+  }, [previewSpec]);
+
+  const templatePreviewDialog = previewSpec && <div className="preview-overlay" onClick={() => setPreviewSpec(null)}>
+    <div className="preview-dialog" role="dialog" aria-modal="true" aria-label="Template preview" onClick={(e) => e.stopPropagation()}>
+      <div className="preview-heading"><div><h2>{previewSpec.title}</h2><p>{previewSpec.kind} · {previewSpec.w} × {previewSpec.h}</p></div><button className="icon-btn" aria-label="Close preview" onClick={() => setPreviewSpec(null)}><X size={20} /></button></div>
+      <div className="preview-art">{previewImage ? <img src={previewImage} alt={`Preview of ${previewSpec.title}`} /> : <p>{previewError ? 'Unable to render this template.' : 'Rendering preview…'}</p>}</div>
+      <div className="preview-actions"><button className="btn ghost" onClick={() => setPreviewSpec(null)}>Cancel</button><button className="btn primary" disabled={!previewImage} onClick={() => { const selected = previewSpec; setPreviewSpec(null); if (view === 'home') openTemplate(selected); else void applyTemplate(selected); }}>Use template</button></div>
+    </div>
+  </div>;
 
   /* ================= HOME ================= */
   if (view === 'home') {
@@ -870,10 +957,13 @@ export default function App() {
           {homeQuery && <button className="quick-chip" onClick={() => { setHomeQuery(''); setHomeCount(24); }}>Clear</button>}
         </div>
         <section className="home-grid-wrap">
-          <div className="section-head"><h2>Templates</h2></div>
+          <div className="section-head"><h2>Holiday collection</h2></div>
+          <p>Original, editable designs for seasonal events. Select a design to preview it.</p>
+          <div className="tpl-grid">{curatedTemplates.map((t) => <button key={t.index} className="tpl-card" onClick={() => setPreviewSpec(t)}><TemplatePreview spec={t} /><div className="tpl-meta"><b>{t.title}</b><span>{t.industry} · {t.kind}</span></div></button>)}</div>
+          <div className="section-head"><h2>Templates</h2></div><p>Select a template to preview the actual design before using it.</p>
           <div className="tpl-grid">
             {homeTemplates.map((t) => (
-              <button key={t.index} className="tpl-card" onClick={() => openTemplate(t)}>
+              <button key={t.index} className="tpl-card" onClick={() => setPreviewSpec(t)}>
                 <TemplatePreview spec={t} />
                 <div className="tpl-meta"><b>{t.title}</b><span>{t.kind} {t.industry}</span></div>
               </button>
@@ -895,6 +985,7 @@ export default function App() {
             </div>
           </>}
         </section>
+        {templatePreviewDialog}
         {toast && <div className="toast">{toast}</div>}
       </div>
     );
@@ -961,14 +1052,17 @@ export default function App() {
         <aside className={`panel ${panelOpen ? '' : 'closed'}`}>
           {tab === 'templates' && (
             <div className="panel-body">
-              <h3>Templates</h3>
+              <h3>Templates</h3><p>Select a template to preview it before using it.</p>
               <div className="search-box"><Search size={16} /><input value={panelQuery} onChange={(e) => { setPanelQuery(e.target.value); setPanelCount(24); }} placeholder="Search templates" /></div>
               <select value={panelKind} onChange={(e) => { setPanelKind(e.target.value); setPanelCount(24); }}>
                 <option>All</option>{Object.keys(TEMPLATE_KINDS).map((k) => <option key={k}>{k}</option>)}
               </select>
+              <h4 className="panel-sub">Holiday collection</h4>
+              <div className="mini-tpl-grid">{curatedTemplates.filter((t) => (panelKind === 'All' || panelKind === t.kind) && `${t.title} ${t.industry} ${t.subtitle}`.toLowerCase().includes(panelQuery.trim().toLowerCase())).map((t) => <button key={t.index} className="mini-tpl" onClick={() => setPreviewSpec(t)}><TemplatePreview spec={t} h={124} /><span>{t.title}</span></button>)}</div>
+              <h4 className="panel-sub">More templates</h4>
               <div className="mini-tpl-grid">
                 {panelTemplates.map((t) => (
-                  <button key={t.index} className="mini-tpl" onClick={() => void applyTemplate(t)}>
+                  <button key={t.index} className="mini-tpl" onClick={() => setPreviewSpec(t)}>
                     <TemplatePreview spec={t} h={124} /><span>{t.title}</span>
                   </button>
                 ))}
@@ -1000,6 +1094,10 @@ export default function App() {
                 </>
               ) : (
                 <>
+                  <h4 className="panel-sub">Original holiday motifs</h4>
+                  <div className="asset-grid">
+                    {HOLIDAY_ELEMENTS.map((item) => <button key={item.id} className="asset-card" onClick={() => void addSvgString(item.svg, Math.min(designRef.current.w, designRef.current.h) * 0.3, designRef.current.w / 2, designRef.current.h / 2, item.label).then(() => pushHistory())}><span dangerouslySetInnerHTML={{ __html: item.svg }} /><small>{item.label}</small></button>)}
+                  </div>
                   <div className="cat-picker">
                     <button className="cat-picker-btn" onClick={() => setCatPickerOpen((o) => !o)}>
                       <span>{CATEGORIES[catIndex]?.name ?? 'Category'}</span><ChevronDown size={15} />
@@ -1279,6 +1377,7 @@ export default function App() {
           </footer>
         </section>
       </div>
+      {templatePreviewDialog}
       {toast && <div className="toast">{toast}</div>}
       <input ref={fileRef} type="file" accept="image/*,.svg,.json" hidden onChange={(e) => {
         const f = e.target.files?.[0]; if (!f) return;
