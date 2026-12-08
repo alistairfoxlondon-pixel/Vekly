@@ -91,7 +91,8 @@ readable name, supports shift-click multi-select, Group and Ungroup, and shows a
 group's children indented beneath it. Double-clicking a name edits it, so a rule
 can be called what it is before it reaches an exported layer. Arrow keys nudge
 the selection by one pixel and Shift with an arrow nudges by ten. More options
-carries a geometry row (X, Y, W, H) in page units; groups, type and images resize
+carries a geometry row (X, Y, W, H) in page units and an angle field with quarter
+turn buttons for the corner workflow; groups, type and images resize
 proportionally so a drawn mark never distorts, while plain shapes scale freely. Grouped objects stay enterable, so a
 grouping never hides the pieces inside it. The properties panel edits the
 selection in place: fill, stroke, weight, opacity, corner radius, typography and
@@ -144,6 +145,6 @@ of any kind are used in interface text, including template titles and export lab
 template, proves the object count and naming, recolours one frame rule, groups
 and ungroups from the layers panel, aligns and distributes a multi-selection,
 drags an object onto a neighbour edge and checks the guide stays out of the
-project file, nudges with the arrow keys, renames a layer, types an exact position and size, exports a JPEG and
+project file, nudges with the arrow keys, renames a layer, types an exact position, size and quarter turn, exports a JPEG and
 confirms the page colour is restored, and reads the export quality and scope
 controls.

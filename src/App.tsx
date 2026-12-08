@@ -9,7 +9,7 @@ import {
   Underline, PenTool, Maximize2, Save, Star, Square, Circle as CircleIcon, Triangle as TriangleIcon, Minus,
   ArrowUp, ArrowDown, Home, RefreshCw, FolderOpen, Eraser, MousePointer2, AlignLeft, AlignCenter, AlignRight,
   Ungroup, SlidersHorizontal, Pencil, LetterSpacing, LineHeight, PanelLeftClose, PanelLeftOpen, BringToFront,
-  SendToBack, Boxes, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceBetween, AlignVerticalSpaceBetween, Grid3x3,
+  SendToBack, Boxes, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceBetween, AlignVerticalSpaceBetween, Grid3x3, RotateCcw, RotateCw,
 } from 'lucide-react';
 import {
   CATEGORIES, FONTS, FONT_CATEGORIES, GOOGLE_FONTS, MOTIFS, PALETTES, SYSTEM_FONTS, TEMPLATE_KINDS,
@@ -677,6 +677,8 @@ export default function App() {
     cv.on('selection:created', bump); cv.on('selection:updated', bump); cv.on('selection:cleared', bump);
     cv.on('object:moving', (e: any) => snapMoving(e.target));
     cv.on('mouse:up', hideGuides);
+    window.addEventListener('mouseup', hideGuides);
+    window.addEventListener('blur', hideGuides);
     cv.on('object:modified', (e: any) => { hideGuides(); scheduleHistory(); }); cv.on('object:added', (e: any) => { if (e.target?.vxType !== 'background') scheduleHistory(); });
     cv.on('object:removed', scheduleHistory);
     cv.on('path:created', (e: any) => { tag(e.path, 'Drawing', 'path'); scheduleHistory(); bump(); });
@@ -692,6 +694,10 @@ export default function App() {
   useEffect(() => {
     if (view === 'editor') { initCanvas(); fitStage(); }
     else if (canvasRef.current) { try { canvasRef.current.dispose(); } catch { /* already gone */ } canvasRef.current = null; }
+    return () => {
+      window.removeEventListener('mouseup', hideGuides);
+      window.removeEventListener('blur', hideGuides);
+    };
   }, [view]);
 
   /* ---------------- pages ---------------- */
@@ -2023,6 +2029,15 @@ export default function App() {
                             <label><span>H</span><input type="number" min={1} value={Math.round(geomBox.height)} onChange={(e) => setGeometry('height', +e.target.value)} aria-label="Height" /></label>
                           </div>
                         </>
+                      )}
+                      {geomBox && (
+                        <div className="fly-row"><span>Angle</span>
+                          <div className="angle-row">
+                            <button className="btn tiny2 ghost" title="Rotate left 90°" onClick={() => mutate({ angle: ((Math.round(act.angle || 0) - 90) % 360 + 360) % 360 })}><RotateCcw size={13} /></button>
+                            <input type="number" value={Math.round(act.angle || 0)} onChange={(e) => mutate({ angle: +e.target.value })} aria-label="Rotation" />
+                            <button className="btn tiny2 ghost" title="Rotate right 90°" onClick={() => mutate({ angle: ((Math.round(act.angle || 0) + 90) % 360 + 360) % 360 })}><RotateCw size={13} /></button>
+                          </div>
+                        </div>
                       )}
                       <div className="fly-label">Position on page</div>
                       <div className="fly-grid">

@@ -293,6 +293,11 @@ try {
     cv.fire('mouse:up');
     await wait(120);
     out.guideHidden = guides.every((g) => !g.visible);
+    cv.fire('object:moving', { target: mover });
+    await wait(120);
+    window.dispatchEvent(new window.MouseEvent('mouseup', { bubbles: true }));
+    await wait(120);
+    out.guideHiddenOutside = guides.every((g) => !g.visible);
     out.guideOutOfLayers = qa('.layer-row').every((r) => !r.textContent.includes('__guide'));
   }
 } catch (error) { errors.push('snap: ' + error); }
@@ -441,6 +446,16 @@ try {
   await wait(250);
   const geom = qa('.geom-grid input');
   out.geometryInputs = geom.length;
+  const rotateButtons = qa('.angle-row .btn');
+  out.angleButtons = rotateButtons.length;
+  if (rotateButtons.length === 2) {
+    rotateButtons[1].dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(200);
+    rotateButtons[1].dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(200);
+    out.angleQuarterTurn = Math.round(cv.getActiveObject().angle || 0) % 180 === 0;
+    out.angleField = !!q('.angle-row input');
+  }
   if (geom.length === 4) {
     const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
     setValue.call(geom[0], '100');
