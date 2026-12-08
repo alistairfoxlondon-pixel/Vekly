@@ -9,7 +9,7 @@ import {
   Underline, PenTool, Maximize2, Save, Star, Square, Circle as CircleIcon, Triangle as TriangleIcon, Minus,
   ArrowUp, ArrowDown, Home, RefreshCw, FolderOpen, Eraser, MousePointer2, AlignLeft, AlignCenter, AlignRight,
   Ungroup, SlidersHorizontal, Pencil, LetterSpacing, LineHeight, PanelLeftClose, PanelLeftOpen, BringToFront,
-  SendToBack, Boxes,
+  SendToBack, Boxes, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceBetween, AlignVerticalSpaceBetween,
 } from 'lucide-react';
 import {
   CATEGORIES, FONTS, FONT_CATEGORIES, GOOGLE_FONTS, MOTIFS, PALETTES, SYSTEM_FONTS, TEMPLATE_KINDS,
@@ -30,7 +30,9 @@ import { deleteProject, listProjects, saveProject, uid, type SavedProject } from
 import { VECTOR_FAMILIES, VECTOR_TEMPLATES, vectorById, vectorSvg, type VectorTemplate } from './lib/vectorTemplates';
 import { ICON_GROUPS, ICONS } from './lib/iconSet';
 import { buildVectorObjects } from './lib/vector/build';
-import { buildEPS } from './lib/exporters';
+import { buildEPS, buildExportSvg } from './lib/exporters';
+import { alignDeltas, distributeDeltas, type AlignMode, type DistributeAxis } from './lib/design/arrange';
+import { computeSnap } from './lib/design/snap';
 
 type Tab = 'templates' | 'elements' | 'text' | 'uploads' | 'brand' | 'ai' | 'layers' | 'projects';
 type Pending = { kind: 'template'; spec: TemplateSpec } | { kind: 'blank'; w: number; h: number; label: string } | { kind: 'project'; project: SavedProject };
@@ -182,6 +184,7 @@ export default function App() {
   const [design, setDesign] = useState({ w: 800, h: 1100 });
   const [fit, setFit] = useState(0.4);
   const [zoomFactor, setZoomFactor] = useState(1);
+  useEffect(() => { fitRef.current = fit; }, [fit]);
   const [tick, setTick] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [toast, setToast] = useState('');
@@ -191,6 +194,7 @@ export default function App() {
   const [fontQuery, setFontQuery] = useState('');
   const [pageBg, setPageBg] = useState('#FFFFFF');
   const [exportQuality, setExportQuality] = useState<2 | 4 | 8 | 16>(4);
+  const [exportSelOnly, setExportSelOnly] = useState(false);
   const [showGrid, setShowGrid] = useState(false);
   const [drawMode, setDrawMode] = useState(false);
   const [drawColor, setDrawColor] = useState('#111827');
@@ -237,6 +241,8 @@ export default function App() {
   const applyingRef = useRef(false);
   const historyRef = useRef<{ undo: string[]; redo: string[] }>({ undo: [], redo: [] });
   const historyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fitRef = useRef(1);
+  const guidesRef = useRef<{ x: any; y: any } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const pendingRef = useRef<Pending | null>(null);
   const pendingElementRef = useRef<{ svg: string; label: string; fit?: number } | null>(null);
@@ -514,6 +520,56 @@ export default function App() {
     }
   }
 
+  /* ---------------- snapping ---------------- */
+  const GUIDE = '#4f7cf7';
+
+  function guideLines() {
+    const cv = c(); if (!cv) return null;
+    if (!guidesRef.current) {
+      const base = {
+        stroke: GUIDE, strokeWidth: 1, selectable: false, evented: false,
+        excludeFromExport: true, name: '__guide', visible: false, strokeUniform: true,
+      };
+      const x = new Line([0, 0, 0, 1], base);
+      const y = new Line([0, 0, 1, 1], { ...base, y1: 0, y2: 0 });
+      cv.add(x); cv.add(y);
+      guidesRef.current = { x, y };
+    }
+    return guidesRef.current;
+  }
+  function hideGuides() {
+    const cv = c(); const lines = guidesRef.current;
+    if (!cv || !lines) return;
+    if (lines.x.visible || lines.y.visible) {
+      lines.x.set({ visible: false }); lines.y.set({ visible: false });
+      cv.requestRenderAll();
+    }
+  }
+  /** Pull the dragged object onto the nearest page or neighbour edge. */
+  function snapMoving(target: any) {
+    const cv = c(); if (!cv || !target || target.name === '__guide') return;
+    if (target.type === 'activeselection') return;
+    const { w, h } = designRef.current;
+    const box = target.getBoundingRect();
+    const others = cv.getObjects()
+      .filter((o: any) => o !== target && o.name !== '__guide' && o.visible !== false && o.vxType !== 'background')
+      .map((o: any) => o.getBoundingRect());
+    const zoom = Math.max(0.15, fitRef.current || 1);
+    const result = computeSnap(box, others, { w, h }, 6 / zoom);
+    if (result.dx || result.dy) {
+      target.set({ left: (target.left || 0) + result.dx, top: (target.top || 0) + result.dy });
+      target.setCoords();
+    }
+    const lines = guideLines();
+    if (!lines) return;
+    const width = 1 / zoom;
+    if (result.guideX !== null) lines.x.set({ x1: result.guideX, y1: 0, x2: result.guideX, y2: h, visible: true, strokeWidth: width });
+    else lines.x.set({ visible: false });
+    if (result.guideY !== null) lines.y.set({ x1: 0, y1: result.guideY, x2: w, y2: result.guideY, visible: true, strokeWidth: width });
+    else lines.y.set({ visible: false });
+    cv.requestRenderAll();
+  }
+
   /* ---------------- canvas init ---------------- */
   function initCanvas() {
     if (canvasRef.current || !canvasElRef.current) return;
@@ -521,7 +577,9 @@ export default function App() {
     const cv: any = new Canvas(canvasElRef.current, { width: w, height: h, preserveObjectStacking: true, stopContextMenu: true, fireMiddleClick: false });
     canvasRef.current = cv;
     cv.on('selection:created', bump); cv.on('selection:updated', bump); cv.on('selection:cleared', bump);
-    cv.on('object:modified', scheduleHistory); cv.on('object:added', (e: any) => { if (e.target?.vxType !== 'background') scheduleHistory(); });
+    cv.on('object:moving', (e: any) => snapMoving(e.target));
+    cv.on('mouse:up', hideGuides);
+    cv.on('object:modified', (e: any) => { hideGuides(); scheduleHistory(); }); cv.on('object:added', (e: any) => { if (e.target?.vxType !== 'background') scheduleHistory(); });
     cv.on('object:removed', scheduleHistory);
     cv.on('path:created', (e: any) => { tag(e.path, 'Drawing', 'path'); scheduleHistory(); bump(); });
     cv.on('text:changed', scheduleHistory);
@@ -529,6 +587,7 @@ export default function App() {
       (window as any).__veklyCanvas = cv;
       // Local test hook: the same EPS writer the Export menu calls.
       (window as any).__veklyEps = (scale = 1) => buildEPS(cv as unknown as Parameters<typeof buildEPS>[0], scale);
+      (window as any).__veklySvg = (scale = 1) => buildExportSvg(cv as unknown as Parameters<typeof buildExportSvg>[0], scale);
     }
     window.setTimeout(() => { void applyPending(); }, 60);
   }
@@ -664,6 +723,28 @@ export default function App() {
     else cv.setActiveObject(new ActiveSelection(objects, { canvas: cv }));
     cv.requestRenderAll(); bump();
   }
+  /** Align or distribute a multi-selection inside its own bounding box. */
+  function arrangeSelection(kind: 'align' | 'distribute', value: AlignMode | DistributeAxis) {
+    const cv = c(); const act = cv?.getActiveObject() as any;
+    if (!cv || !act || act.type !== 'activeselection') return;
+    const items: any[] = act.getObjects().slice();
+    if (items.length < 2) return;
+    const boxes = items.map((item) => {
+      const r = item.getBoundingRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height };
+    });
+    const deltas = kind === 'align'
+      ? alignDeltas(boxes, value as AlignMode)
+      : distributeDeltas(boxes, value as DistributeAxis);
+    items.forEach((item, index) => {
+      const { dx, dy } = deltas[index];
+      if (!dx && !dy) return;
+      item.set({ left: (item.left || 0) + dx, top: (item.top || 0) + dy });
+      item.setCoords();
+    });
+    act.setCoords();
+    cv.requestRenderAll(); scheduleHistory(); bump();
+  }
   function reorderActive(dir: 1 | -1 | 2 | -2) {
     const o = active(); if (!o) return;
     if (dir === 2) c().bringObjectToFront(o); else if (dir === -2) c().sendObjectToBack(o);
@@ -798,19 +879,35 @@ export default function App() {
     const { w, h } = designRef.current;
     return Math.max(1, Math.min(16, (exportQuality * 1024) / Math.max(w, h)));
   }
+  /** Run an export with only the current selection visible, then restore. */
+  async function withSelectionOnly(fn: () => void | Promise<void>) {
+    const cv = c(); const act = cv?.getActiveObject();
+    if (!exportSelOnly || !cv || !act) return fn();
+    const selected: any[] = act.type === 'activeselection' ? (act as any).getObjects() : [act];
+    const states: { o: any; visible: boolean }[] = cv.getObjects().map((o: any) => ({ o, visible: o.visible !== false }));
+    cv.getObjects().forEach((o: any) => o.set({ visible: selected.includes(o) }));
+    cv.requestRenderAll();
+    try { await fn(); } finally {
+      states.forEach(({ o, visible }) => o.set({ visible }));
+      cv.requestRenderAll();
+    }
+  }
+
   async function doExport(kind: string) {
     const cv = c(); if (!cv) return;
     setExportOpen(false);
     const scale = qualityScale();
     try {
-      if (kind === 'png') exportRaster(cv, title, 'png', scale);
-      else if (kind === 'jpg') exportRaster(cv, title, 'jpeg', scale);
-      else if (kind === 'svg') exportSVG(cv, title, scale);
-      else if (kind === 'pdf') await exportPDF(cv, title, scale);
-      else if (kind === 'ai') await exportAI(cv, title, scale);
-      else if (kind === 'eps') exportEPS(cv, title, scale);
-      else if (kind === 'psd') await exportPSD(cv, title);
-      else if (kind === 'json') exportJSON(cv, title);
+      await withSelectionOnly(async () => {
+        if (kind === 'png') exportRaster(cv, title, 'png', scale);
+        else if (kind === 'jpg') exportRaster(cv, title, 'jpeg', scale);
+        else if (kind === 'svg') exportSVG(cv, title, scale);
+        else if (kind === 'pdf') await exportPDF(cv, title, scale);
+        else if (kind === 'ai') await exportAI(cv, title, scale);
+        else if (kind === 'eps') exportEPS(cv, title, scale);
+        else if (kind === 'psd') await exportPSD(cv, title);
+        else if (kind === 'json') exportJSON(cv, title);
+      });
       showToast(`Exported ${kind.toUpperCase()}`);
     } catch (error) {
       console.error('Export failed', error);
@@ -874,7 +971,7 @@ export default function App() {
   const cornerPicks = useMemo(() => VECTOR_TEMPLATES.filter((t) => t.family === 'Corners').slice(0, 8), []);
   const stageObjects = useMemo(() => {
     void tick; const cv = c(); if (!cv) return [] as any[];
-    return [...cv.getObjects()].reverse();
+    return [...cv.getObjects()].filter((o: any) => o.name !== '__guide').reverse();
   }, [tick, view]);
 
   function openTemplate(spec: TemplateSpec) { pendingRef.current = { kind: 'template', spec }; setView('editor'); if (canvasRef.current) window.setTimeout(() => void applyPending(), 30); }
@@ -1344,6 +1441,16 @@ export default function App() {
                   ))}
                 </div>
               </div>
+              <button
+                className={`export-scope ${exportSelOnly ? 'on' : ''}`}
+                aria-pressed={exportSelOnly}
+                disabled={!act}
+                title={act ? 'Export only what is selected' : 'Select something on the canvas first'}
+                onClick={() => setExportSelOnly((v) => !v)}
+              >
+                <span>Selection only</span>
+                <em>{act ? (act.type === 'activeselection' ? `${(act as any).size()} objects` : '1 object') : 'Nothing selected'}</em>
+              </button>
               <p className="export-size">
                 {Math.round(designRef.current.w * qualityScale())} × {Math.round(designRef.current.h * qualityScale())} px
               </p>
@@ -1691,6 +1798,21 @@ export default function App() {
                   </div>
                   <button className="icon-btn" title="Edit text" onClick={editActiveText}><Pencil size={15} /></button>
                 </>}
+                {act.type === 'activeselection' && (
+                  <>
+                    <span className="ctx-count">{act.getObjects().length} selected</span>
+                    <div className="ctx-group arrange-group" aria-label="Align selection">
+                      <button className="icon-btn" title="Align left" onClick={() => arrangeSelection('align', 'left')}><AlignStartVertical size={15} /></button>
+                      <button className="icon-btn" title="Align centre" onClick={() => arrangeSelection('align', 'centerX')}><AlignCenterVertical size={15} /></button>
+                      <button className="icon-btn" title="Align right" onClick={() => arrangeSelection('align', 'right')}><AlignEndVertical size={15} /></button>
+                      <button className="icon-btn" title="Align top" onClick={() => arrangeSelection('align', 'top')}><AlignStartHorizontal size={15} /></button>
+                      <button className="icon-btn" title="Align middle" onClick={() => arrangeSelection('align', 'middleY')}><AlignCenterHorizontal size={15} /></button>
+                      <button className="icon-btn" title="Align bottom" onClick={() => arrangeSelection('align', 'bottom')}><AlignEndHorizontal size={15} /></button>
+                      <button className="icon-btn" title="Distribute across" onClick={() => arrangeSelection('distribute', 'x')}><AlignHorizontalSpaceBetween size={15} /></button>
+                      <button className="icon-btn" title="Distribute down" onClick={() => arrangeSelection('distribute', 'y')}><AlignVerticalSpaceBetween size={15} /></button>
+                    </div>
+                  </>
+                )}
                 {!isImage && <label className="color-chip" title={strokeOnly ? 'Stroke colour' : 'Fill colour'}><input type="color" value={paintVal.startsWith('#') ? paintVal : ACCENT} onChange={(e) => mutate(strokeOnly ? { stroke: e.target.value } : { fill: e.target.value })} /><span style={{ background: paintVal.startsWith('#') ? paintVal : ACCENT }} /></label>}
                 {isImage && <button className="icon-btn" title="Flip" onClick={() => mutate({ flipX: !act.flipX })}><RefreshCw size={15} /></button>}
                 {act.type === 'group' && <button className="icon-btn" title="Ungroup" onClick={ungroupActive}><Ungroup size={15} /></button>}

@@ -92,6 +92,15 @@ grouping never hides the pieces inside it. The properties panel edits the
 selection in place: fill, stroke, weight, opacity, corner radius, typography and
 arrangement.
 
+Selecting two or more objects adds an arrangement bar: align left, centre, right,
+top, middle or bottom, plus distribute horizontally or vertically. Alignment uses
+the selection's own bounding edges, and distribution equalises the gaps while
+the outermost objects stay put. Dragging a single object snaps it to the page
+edges, the page centres and the edges and centres of every other object within a
+few pixels, and shows a hairline guide for each axis that caught. Guides live
+outside the artwork: they never reach the layers panel, project files or an
+export.
+
 The Elements panel starts with an icon set, a row of eight page frames, a row of
 eight corner ornaments and the shape tools, then the browsable library. Frames
 drop in as border pieces only, without a backdrop; corners land at the top left
@@ -101,8 +110,13 @@ first page.
 
 The export menu offers four quality presets (2K, 4K, 8K, 16K) and states the
 resulting pixel size for the current page. Raster formats render at that size;
-SVG, PDF, AI and EPS scale their page box and keep every object separate. The
-menu carries no technical footnotes.
+SVG, PDF, AI and EPS scale their page box and keep every object separate. A
+"Selection only" switch limits any of those formats to what is selected, which is
+how one ornament or one line of type is lifted out on its own; it stays disabled
+until something is selected. SVG exports nest the objects inside named layers
+(Background, Frame, Objects, Illustration, Type, then one layer per inserted
+asset), so a design reopens in a vector editor with its structure intact rather
+than as a single flattened picture. The menu carries no technical footnotes.
 
 ## Copy rules
 
@@ -114,4 +128,6 @@ of any kind are used in interface text, including template titles and export lab
 `npx tsc --noEmit`, `npm run build`, `npm run test:library`, `node scripts/.tmp/e2e3.mjs`,
 `node scripts/.tmp/e2e4.mjs`, `npm run test:edit`. The last one applies a
 template, proves the object count and naming, recolours one frame rule, groups
-and ungroups from the layers panel, and reads the export quality buttons.
+and ungroups from the layers panel, aligns and distributes a multi-selection,
+drags an object onto a neighbour edge and checks the guide stays out of the
+project file, and reads the export quality and selection scope controls.

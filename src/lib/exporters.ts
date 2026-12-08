@@ -17,14 +17,78 @@ export function exportRaster(canvas: AnyCanvas, title: string, format: 'png' | '
   const a = document.createElement('a');
   a.href = url; a.download = `${slug(title)}.${format === 'jpeg' ? 'jpg' : 'png'}`; a.click();
 }
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * The layer an object belongs to in an exported document. Frames, illustrations
+ * and type get their own layer, backgrounds stay separate, and ordinary shapes
+ * collect into one, so an exported SVG opens with a readable layer stack rather
+ * than eighty anonymous paths.
+ */
+export function layerKeyFor(name: string, type: string): string {
+  const clean = String(name || '').trim();
+  if (!clean || clean === '__bg' || clean === 'Background') return 'Background';
+  if (clean.includes(' / ')) return clean.split(' / ')[0].trim() || 'Objects';
+  if (type === 'text' || type === 'textbox' || type === 'i-text') return 'Type';
+  if (/^(Panel|Page panel|Rule|Disc|Shape|Rect|Path|Polygon|Circle|Ellipse|Line|Vertex)/.test(clean)) return 'Objects';
+  return clean;
+}
+
+/** Wrap consecutive same-layer elements in named groups so the stack survives. */
+export function groupSvgIntoLayers(svg: string, objects: { name?: string; type?: string }[]): string {
+  if (!objects.length) return svg;
+  let doc: Document;
+  try { doc = new DOMParser().parseFromString(svg, 'image/svg+xml'); } catch { return svg; }
+  const root = doc.documentElement;
+  if (!root || root.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) return svg;
+  const skip = new Set(['defs', 'desc', 'title', 'metadata', 'style']);
+  const paintables = [...root.children].filter((node) => !skip.has(node.tagName.toLowerCase()));
+  // Fabric may paint the canvas background as one extra leading rect.
+  const lead = paintables.length - objects.length;
+  if (lead < 0 || lead > 1) return svg;
+  const keys = paintables.map((_, index) => {
+    if (index < lead) return 'Background';
+    const object = objects[index - lead];
+    return layerKeyFor(object?.name || '', object?.type || '');
+  });
+  const runs: { key: string; nodes: Element[] }[] = [];
+  paintables.forEach((node, index) => {
+    const key = keys[index];
+    const last = runs[runs.length - 1];
+    if (last && last.key === key) last.nodes.push(node);
+    else runs.push({ key, nodes: [node] });
+  });
+  const seen = new Map<string, number>();
+  runs.forEach((run) => {
+    const wrapper = doc.createElementNS(SVG_NS, 'g');
+    const count = (seen.get(run.key) || 0) + 1;
+    seen.set(run.key, count);
+    const slug = run.key.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'layer';
+    wrapper.setAttribute('id', count > 1 ? `${slug}-${count}` : slug);
+    wrapper.setAttribute('data-layer', run.key);
+    run.nodes.forEach((node) => {
+      root.removeChild(node);
+      wrapper.appendChild(node);
+    });
+    root.appendChild(wrapper);
+  });
+  try { return new XMLSerializer().serializeToString(doc); } catch { return svg; }
+}
+
 /** SVG at a print size, still one element per object and every layer live. */
-export function exportSVG(canvas: AnyCanvas, title: string, scale = 1) {
+export function buildExportSvg(canvas: AnyCanvas, scale = 1): string {
   const w = canvas.width || 1080;
   const h = canvas.height || 1080;
   const opts: any = scale === 1 ? {} : {
     width: Math.round(w * scale), height: Math.round(h * scale), viewBox: { x: 0, y: 0, width: w, height: h },
   };
-  const svg = canvas.toSVG(opts);
+  const objects = (canvas.getObjects() || [])
+    .filter((object: any) => object.excludeFromExport !== true && object.visible !== false)
+    .map((object: any) => ({ name: object.name, type: object.type }));
+  return groupSvgIntoLayers(canvas.toSVG(opts), objects);
+}
+export function exportSVG(canvas: AnyCanvas, title: string, scale = 1) {
+  const svg = buildExportSvg(canvas, scale);
   saveBlob(`${slug(title)}.svg`, new Blob([svg], { type: 'image/svg+xml' }));
   return svg;
 }

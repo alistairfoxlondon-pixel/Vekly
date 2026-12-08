@@ -7,7 +7,7 @@ globalThis.DOMParser = dom.window.DOMParser;
 globalThis.XMLSerializer = dom.window.XMLSerializer;
 const server = await createServer({ configFile: './vite.config.ts', optimizeDeps: { noDiscovery: true, entries: [] }, server: { middlewareMode: true } });
 try {
-  const [{ HOLIDAY_ELEMENTS, HOLIDAY_TEMPLATES }, quality, exporter, svgSafety, catalog, elementSearch, templatePreview, vectors, icons, nodes, library, pageFrame, plan, sceneSvg, curated] = await Promise.all([
+  const [{ HOLIDAY_ELEMENTS, HOLIDAY_TEMPLATES }, quality, exporter, svgSafety, catalog, elementSearch, templatePreview, vectors, icons, nodes, library, pageFrame, plan, sceneSvg, curated, arrange, snap] = await Promise.all([
     server.ssrLoadModule('/src/lib/holiday.ts'),
     server.ssrLoadModule('/src/lib/assetQuality.ts'),
     server.ssrLoadModule('/src/lib/exporters.ts'),
@@ -23,6 +23,8 @@ try {
     server.ssrLoadModule('/src/lib/design/plan.ts'),
     server.ssrLoadModule('/src/lib/design/sceneSvg.ts'),
     server.ssrLoadModule('/src/lib/design/curated.ts'),
+    server.ssrLoadModule('/src/lib/design/arrange.ts'),
+    server.ssrLoadModule('/src/lib/design/snap.ts'),
   ]);
   const elements = quality.inspectHolidayLibrary(HOLIDAY_ELEMENTS);
   const templates = quality.inspectHolidayTemplates(HOLIDAY_TEMPLATES);
@@ -212,6 +214,85 @@ try {
   assert.ok(/fill="#808080"/.test(translucent), 'EPS alpha becomes an opaque blend');
   assert.deepEqual(exporter.inspectEPSCompatibility(translucent), [], 'flattened artwork passes the EPS compatibility gate');
 
+  /* ------------------------------------------------------- arrangement maths */
+  const boxes = [
+    { left: 0, top: 0, width: 100, height: 40 },
+    { left: 40, top: 100, width: 60, height: 20 },
+    { left: 30, top: 200, width: 140, height: 60 },
+  ];
+  const applyAlign = (mode) => {
+    const d = arrange.alignDeltas(boxes, mode);
+    return boxes.map((b, i) => ({ left: b.left + d[i].dx, top: b.top + d[i].dy, width: b.width, height: b.height }));
+  };
+  assert.ok(applyAlign('left').every((b) => b.left === 0), 'left alignment shares the selection edge');
+  assert.ok(applyAlign('right').every((b) => Math.abs(b.left + b.width - 170) < 0.001), 'right alignment shares the selection edge');
+  assert.ok(applyAlign('centerX').every((b) => Math.abs(b.left + b.width / 2 - 85) < 0.001), 'centre alignment shares one axis');
+  assert.ok(applyAlign('top').every((b) => b.top === 0), 'top alignment shares the selection edge');
+  assert.ok(applyAlign('bottom').every((b) => Math.abs(b.top + b.height - 260) < 0.001), 'bottom alignment shares the selection edge');
+  assert.ok(applyAlign('middleY').every((b) => Math.abs(b.top + b.height / 2 - 130) < 0.001), 'middle alignment shares one axis');
+  assert.deepEqual(arrange.alignDeltas([boxes[0]], 'left'), [{ dx: 0, dy: 0 }], 'one object aligns to nothing');
+
+  const spread = [
+    { left: 0, top: 0, width: 20, height: 20 },
+    { left: 40, top: 40, width: 60, height: 20 },
+    { left: 300, top: 80, width: 20, height: 20 },
+  ];
+  const spreadDeltas = arrange.distributeDeltas(spread, 'x');
+  const gaps = spread.map((b, i) => ({ left: b.left + spreadDeltas[i].dx, width: b.width }))
+    .sort((a, b) => a.left - b.left);
+  const g1 = gaps[1].left - (gaps[0].left + gaps[0].width);
+  const g2 = gaps[2].left - (gaps[1].left + gaps[1].width);
+  assert.ok(Math.abs(g1 - g2) < 0.001, 'distribution equalises the gaps');
+  assert.equal(Math.round(gaps[0].left), 0, 'distribution keeps the first object still');
+  assert.equal(Math.round(gaps[2].left), 300, 'distribution keeps the last object still');
+  assert.deepEqual(arrange.distributeDeltas(spread.slice(0, 2), 'x').map((d) => d.dx), [0, 0], 'two objects are not distributed');
+
+  /* ----------------------------------------------------------- snapping maths */
+  const page = { w: 800, h: 1100 };
+  const edgeSnap = snap.computeSnap({ left: 4, top: 120, width: 50, height: 50 }, [], page, 6);
+  assert.equal(edgeSnap.dx, -4, 'dragging near the page edge pulls flush');
+  assert.equal(edgeSnap.guideX, 0, 'the page edge is the guide');
+  assert.equal(edgeSnap.dy, 0, 'a distant vertical edge does not move');
+
+  const centreSnap = snap.computeSnap({ left: 352, top: 200, width: 100, height: 40 }, [], page, 6);
+  assert.equal(centreSnap.dx, -2, 'centres snap to the page centre');
+  assert.equal(centreSnap.guideX, 400, 'the guide sits on the page centre');
+
+  const neighbour = { left: 500, top: 0, width: 100, height: 100 };
+  const rightSnap = snap.computeSnap({ left: 597, top: 400, width: 50, height: 40 }, [neighbour], page, 6);
+  assert.equal(rightSnap.dx, 3, 'neighbour edges attract within the threshold');
+  assert.equal(rightSnap.guideX, 600, 'the neighbour edge is the guide');
+
+  const loose = snap.computeSnap({ left: 200, top: 300, width: 40, height: 40 }, [neighbour], page, 6);
+  assert.deepEqual([loose.dx, loose.dy, loose.guideX, loose.guideY], [0, 0, null, null], 'nothing snaps when everything is far away');
+
+  const thresholded = snap.computeSnap({ left: 8, top: 300, width: 40, height: 40 }, [], page, 6);
+  assert.equal(thresholded.dx, 0, 'snapping respects the threshold');
+  const closeEnough = snap.computeSnap({ left: 5, top: 300, width: 40, height: 40 }, [], page, 6);
+  assert.equal(closeEnough.dx, -5, 'just inside the threshold still snaps');
+
+  const stacked = snap.computeSnap({ left: 30, top: 497, width: 40, height: 40 }, [{ left: 30, top: 0, width: 40, height: 500 }], page, 6);
+  assert.equal(stacked.dy, 3, 'tops and bottoms snap vertically');
+  assert.equal(stacked.guideY, 500, 'the horizontal guide follows the snapped edge');
+
+  /* ------------------------------------------------------------ export layers */
+  assert.equal(exporter.layerKeyFor('Frame / Outer rule', 'path'), 'Frame', 'prefixed objects share a layer');
+  assert.equal(exporter.layerKeyFor('The Midnight Market', 'textbox'), 'Type', 'type gets its own layer');
+  assert.equal(exporter.layerKeyFor('Background', 'rect'), 'Background', 'background stays separate');
+  assert.equal(exporter.layerKeyFor('Panel 2', 'rect'), 'Objects', 'plain shapes collect together');
+  assert.equal(exporter.layerKeyFor('Illustration / Path 3', 'path'), 'Illustration', 'illustration parts stay grouped');
+
+  const plainSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g id="a"><rect width="10" height="10"/></g><g id="b"><path d="M0 0h4"/></g><g id="c"><circle cx="2" cy="2" r="1"/></g></svg>';
+  const layered = exporter.groupSvgIntoLayers(plainSvg, [
+    { name: 'Frame / Path', type: 'path' },
+    { name: 'Frame / Rect', type: 'rect' },
+    { name: 'Title', type: 'textbox' },
+  ]);
+  assert.ok(layered.includes('data-layer="Frame"'), 'layers are named in the export');
+  assert.ok(layered.includes('data-layer="Type"'), 'type is lifted into its own layer');
+  assert.equal((layered.match(/<g[^>]*data-layer=/g) || []).length, 2, 'consecutive same-layer objects share one group');
+  assert.equal(exporter.groupSvgIntoLayers(plainSvg, [{ name: 'Only one', type: 'path' }]), plainSvg, 'mismatched counts fall back to the plain SVG');
+
   console.log(JSON.stringify({
     result: 'PASS',
     authoredElements: HOLIDAY_ELEMENTS.length,
@@ -227,7 +308,7 @@ try {
     elementLibrary: library.ELEMENT_LIBRARY_SIZE,
     editableLeaves: assetCounts.reduce((a, b) => a + b, 0),
     averageLeavesPerAsset: Number((assetCounts.reduce((a, b) => a + b, 0) / assetCounts.length).toFixed(1)),
-    tests: 165,
+    tests: 203,
   }, null, 2));
 } finally {
   await server.close();

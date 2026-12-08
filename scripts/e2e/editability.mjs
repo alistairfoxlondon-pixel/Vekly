@@ -236,6 +236,95 @@ try {
   out.epsError = String(error);
 }
 
+// 7b. The exported SVG opens as a layer stack, not eighty anonymous paths.
+try {
+  const layered = window.__veklySvg ? window.__veklySvg(1) : '';
+  out.svgLayers = [...new Set((layered.match(/data-layer="([^"]+)"/g) || []).map((m) => m.replace(/data-layer="|"/g, '')))];
+  out.svgGroupIds = (layered.match(/<g id="[^"]+"/g) || []).length;
+  out.svgStillHasObjects = (layered.match(/<(path|rect|circle|ellipse|polygon|line|text)\b/g) || []).length;
+} catch (error) {
+  out.svgLayerError = String(error);
+}
+
+// 7c. Multi-selection can be aligned and distributed from the context bar.
+click(qa('.rail-btn').find((b) => b.textContent.includes('Layers')));
+await wait(300);
+const alignRows = qa('.layer-row').slice(0, 3);
+if (alignRows.length === 3) {
+  click(alignRows[0].querySelector('.layer-name'));
+  alignRows[1].querySelector('.layer-name').dispatchEvent(new window.MouseEvent('click', { bubbles: true, shiftKey: true }));
+  alignRows[2].querySelector('.layer-name').dispatchEvent(new window.MouseEvent('click', { bubbles: true, shiftKey: true }));
+  await wait(250);
+  const selection = cv.getActiveObject();
+  out.alignSelectionSize = selection?.getObjects?.().length || 0;
+  out.arrangeButtons = qa('.arrange-group .icon-btn').length;
+  const leftButton = q('.arrange-group .icon-btn');
+  if (leftButton) {
+    click(leftButton);
+    await wait(250);
+    const edges = cv.getActiveObject()?.getObjects?.().map((o) => Math.round(o.getBoundingRect().left)) || [];
+    out.alignedLeft = edges.length >= 2 && new Set(edges).size === 1;
+  }
+}
+
+// 7d. Dragging snaps to neighbour edges, draws a guide, and the guide never exports.
+try {
+  cv.discardActiveObject();
+  const plain = cv.getObjects().filter((o) => o.name !== '__guide' && o.vxType !== 'background');
+  const mover = plain[0];
+  const anchor = plain[1];
+  if (mover && anchor) {
+    const anchorBox = anchor.getBoundingRect();
+    mover.set({ left: anchorBox.left + 3, top: 200 });
+    mover.setCoords();
+    cv.fire('object:moving', { target: mover });
+    await wait(120);
+    const moved = mover.getBoundingRect();
+    const guides = cv.getObjects().filter((o) => o.name === '__guide');
+    out.guideCount = guides.length;
+    out.guideVisible = guides.some((g) => g.visible);
+    const shownX = guides.find((g) => g.visible && g.x1 === g.x2);
+    const snappedEdges = [moved.left, moved.left + moved.width / 2, moved.left + moved.width];
+    out.guideX = shownX ? Math.round(shownX.x1) : null;
+    out.snapAligned = !!shownX && snappedEdges.some((v) => Math.abs(v - shownX.x1) < 0.75);
+    const doc = cv.toJSON();
+    const parsedDoc = typeof doc === 'string' ? JSON.parse(doc) : doc;
+    out.guideExcludedFromJson = parsedDoc.objects.filter((o) => o.name === '__guide').length;
+    cv.fire('mouse:up');
+    await wait(120);
+    out.guideHidden = guides.every((g) => !g.visible);
+    out.guideOutOfLayers = qa('.layer-row').every((r) => !r.textContent.includes('__guide'));
+  }
+} catch (error) { errors.push('snap: ' + error); }
+
+// 7e. The export menu can limit output to the current selection.
+try {
+  cv.discardActiveObject();
+  click(q('.export-wrap > button'));
+  await wait(200);
+  const scope = q('.export-scope');
+  out.exportScope = !!scope;
+  out.exportScopeDisabled = !!scope?.disabled;
+  click(q('.export-wrap > button'));
+  await wait(150);
+  const target = cv.getObjects().filter((o) => o.vxType !== 'background')[0];
+  if (target) {
+    cv.setActiveObject(target);
+    cv.requestRenderAll();
+    click(q('.export-wrap > button'));
+    await wait(200);
+    const scoped = q('.export-scope');
+    out.exportScopeEnabled = !!scoped && !scoped.disabled;
+    out.exportScopeText = scoped?.textContent || '';
+    scoped?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(150);
+    out.exportScopeOn = q('.export-scope')?.getAttribute('aria-pressed');
+    click(q('.export-wrap > button'));
+    cv.discardActiveObject();
+    await wait(100);
+  }
+} catch (error) { errors.push('export scope: ' + error); }
+
 // 8. Export keeps the objects apart: SVG has many elements, EPS is transform aware.
 let svgText = '';
 try { svgText = cv.toSVG(); } catch (e) { out.svgError = String(e); }
