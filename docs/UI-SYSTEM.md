@@ -39,8 +39,8 @@ everywhere; scrolling itself is unchanged.
 
 ## Vector library
 
-796 assets across twelve families: emblems, monograms, seals, ornaments, patterns, frames, labels,
-ribbons, awards, badges, arrows and alphabet marks. The catalogue lives in `src/lib/vectorTemplates.ts` and pulls
+860 assets across thirteen families: emblems, monograms, seals, ornaments, patterns, frames, corners,
+labels, ribbons, awards, badges, arrows and alphabet marks. The catalogue lives in `src/lib/vectorTemplates.ts` and pulls
 generator sets from dedicated modules so a new pack never touches the catalogue file:
 
 | Module | Adds |

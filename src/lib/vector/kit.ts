@@ -12,6 +12,7 @@ export type VectorFamily =
   | 'Seals'
   | 'Patterns'
   | 'Frames'
+  | 'Corners'
   | 'Labels'
   | 'Ribbons'
   | 'Awards'
@@ -45,6 +46,7 @@ export interface VectorRecipe {
  * used for, not what it is called, so the badge family answers to "logo" too.
  */
 export const FAMILY_KEYWORDS: Record<VectorFamily, string> = {
+  Corners: 'corner ornament page border flourish laurel bracket deco frame edge',
   Emblems: 'badge logo crest stamp insignia vintage circular seal mark brand',
   Monograms: 'monogram initials letter mark logo emblem lettermark',
   Seals: 'seal stamp certificate certified approval award',

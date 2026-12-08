@@ -503,7 +503,7 @@ export default function App() {
     const pickedVector = pendingVectorRef.current; pendingVectorRef.current = null;
     if (pickedVector) {
       const { w, h } = designRef.current;
-      await addSvgString(vectorSvg(pickedVector.id), Math.min(w, h) * 0.94, w / 2, h / 2, pickedVector.title, { omitBackground: pickedVector.family === 'Frames' });
+      await addSvgString(vectorSvg(pickedVector.id), Math.min(w, h) * 0.94, w / 2, h / 2, pickedVector.title, { omitBackground: pickedVector.family === 'Frames' || pickedVector.family === 'Corners' });
       pushHistory();
     }
     const picked = pendingElementRef.current; pendingElementRef.current = null;
@@ -1070,7 +1070,7 @@ export default function App() {
   const applyVector = (t: VectorTemplate) => {
     setPreviewVector(null);
     if (view === 'home') { openVector(t); return; }
-    void addSvgString(vectorSvg(t.id), Math.min(designRef.current.w, designRef.current.h) * 0.9, designRef.current.w / 2, designRef.current.h / 2, t.title, { omitBackground: t.family === 'Frames' }).then((o) => { if (o) pushHistory(); });
+    void addSvgString(vectorSvg(t.id), Math.min(designRef.current.w, designRef.current.h) * 0.9, designRef.current.w / 2, designRef.current.h / 2, t.title, { omitBackground: t.family === 'Frames' || t.family === 'Corners' }).then((o) => { if (o) pushHistory(); });
   };
   const stepVector = (delta: number) => {
     if (!previewVector || vectorBrowse.length === 0) return;

@@ -102,6 +102,15 @@ try {
   const searchable = (x) => `${x.title} ${x.family} ${x.keywords}`.toLowerCase();
   assert.ok(VECTOR_TEMPLATES.filter((x) => searchable(x).includes('logo')).length > 50, 'synonym search reaches badges and marks');
   assert.ok(VECTOR_TEMPLATES.filter((x) => searchable(x).includes('seamless')).length > 100, 'synonym search reaches every pattern');
+  const corners = VECTOR_TEMPLATES.filter((x) => x.family === 'Corners');
+  assert.ok(corners.length >= 48, `corner family must be broad, found ${corners.length}`);
+  for (const asset of corners) {
+    const parsed = nodes.parseVectorSvg(vectorSvg(asset.id));
+    assert.ok(parsed.leaves.length >= 6, `${asset.id} must arrive as separate corner pieces`);
+    assert.ok(parsed.leaves.length <= 40, `${asset.id} must stay light enough to edit`);
+    const border = nodes.parseVectorSvg(vectorSvg(asset.id), { omitBackground: true });
+    assert.ok(border.leaves.length < parsed.leaves.length, `${asset.id} can drop its card backdrop`);
+  }
   assert.ok(icons.ICONS.length >= 70, 'icon set stays complete');
   assert.ok(icons.ICONS.every((x) => !/[-\u2013\u2014]/.test(x.label)), 'icon labels carry no dashes');
 
@@ -199,7 +208,7 @@ try {
     elementLibrary: library.ELEMENT_LIBRARY_SIZE,
     editableLeaves: assetCounts.reduce((a, b) => a + b, 0),
     averageLeavesPerAsset: Number((assetCounts.reduce((a, b) => a + b, 0) / assetCounts.length).toFixed(1)),
-    tests: 143,
+    tests: 148,
   }, null, 2));
 } finally {
   await server.close();

@@ -1,6 +1,6 @@
 # Vector library
 
-796 pieces across twelve families, all generated from code, and each one
+860 pieces across thirteen families, all generated from code, and each one
 arrives in the editor as separate editable objects rather than a flattened
 group. Nothing is traced,
 sampled or imported: every asset is a deterministic SVG built from geometry and
@@ -15,6 +15,7 @@ collage, the preview dialog and the editor after it is placed.
 | Ornaments | 64 | dividers, keylines, deco fan, corner rules, bracket, fern, sunburst, bead garland |
 | Patterns | 120 | 15 seamless tiles: deco fans, herringbone, terrazzo, honeycomb, gingham, scales and more |
 | Frames | 64 | 8 page borders at 1200 × 1600, including corner block, beaded and pinstripe |
+| Corners | 64 | 8 corner ornaments at 600 × 600: bracket, rosette, bead arc, deco fan, knot, ribbon, chamfer, step |
 | Labels | 40 | hang tag, apothecary, jar, price and swing tag |
 | Ribbons | 32 | folded banner, scroll, bunting, rosette |
 | Awards | 32 | rosette, medal, crest, certificate seal |
@@ -52,6 +53,7 @@ different families still looks art directed.
 | `src/lib/vector/badges.ts` | badge pack |
 | `src/lib/vector/borders.ts` | second page border pack |
 | `src/lib/vector/arrows.ts` | arrow set |
+| `src/lib/vector/corners.ts` | corner ornament set, drawn once per page corner |
 | `src/lib/vector/nodes.ts` | reads authored SVG back into independent primitives, baking every transform |
 | `src/lib/vector/build.ts` | turns those primitives into separate Fabric objects with names, fills and strokes |
 | `src/lib/vector/pageFrame.ts` | page borders generated at the exact template aspect, piece by piece |
@@ -147,7 +149,7 @@ exported as SVG or EPS.
 npm run test:library
 ```
 
-Parses all 796 assets as SVG, then asserts: unique ids and titles, every family
+Parses all 860 assets as SVG, then asserts: unique ids and titles, every family
 populated, no dashes in titles or icon labels, a `viewBox` on every asset, no
 `script`, `foreignObject` or inline handler, and synonym coverage for search.
 
