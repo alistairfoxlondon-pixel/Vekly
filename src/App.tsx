@@ -12,10 +12,12 @@ import {
   SendToBack,
 } from 'lucide-react';
 import {
-  CATEGORIES, FONTS, GOOGLE_FONTS, MOTIFS, PALETTES, SYSTEM_FONTS, TEMPLATE_KINDS,
-  assetSvg, ensureFontLoaded, getAsset, getGeneratedElement, getPalette, hasMoreTemplateResults, preloadFontPreviews, rngFor, searchTemplates,
-  type AssetSpec, type TemplateKind, type TemplateSpec,
+  CATEGORIES, FONTS, FONT_CATEGORIES, GOOGLE_FONTS, MOTIFS, PALETTES, SYSTEM_FONTS, TEMPLATE_KINDS,
+  assetSvg, ensureFontGroupLoaded, ensureFontLoaded, fontCategory, fontFamiliesIn, getAsset, getGeneratedElement, getPalette,
+  hasMoreTemplateResults, preloadFontPreviews, rngFor, searchTemplates,
+  type AssetSpec, type FontCategory, type TemplateKind, type TemplateSpec,
 } from './lib/catalog';
+import { ELEMENT_LIBRARY_SIZE, LIBRARY_FAMILIES, PER_FAMILY, elementAt, libraryPage, searchLibrary } from './lib/elementLibrary';
 import { HOLIDAY_ELEMENTS, HOLIDAY_TEMPLATES } from './lib/holiday';
 import { inspectHolidayLibrary, inspectHolidayTemplates } from './lib/assetQuality';
 import { searchElementCatalog } from './lib/assetSearch';
@@ -30,6 +32,11 @@ import { deleteProject, listProjects, saveProject, uid, type SavedProject } from
 type Tab = 'templates' | 'elements' | 'text' | 'uploads' | 'brand' | 'ai' | 'layers' | 'projects';
 type Pending = { kind: 'template'; spec: TemplateSpec } | { kind: 'blank'; w: number; h: number; label: string } | { kind: 'project'; project: SavedProject };
 const ACCENT = '#7C3AED';
+/** Rendered tiles per panel visit — keeps the DOM light on a six-figure library. */
+const ELEMENT_RENDER_CAP = 216;
+const ELEMENT_SEARCH_CAP = 240;
+const HOME_TEMPLATE_CAP = 96;
+const PANEL_TEMPLATE_CAP = 72;
 
 function hexLuminance(hex: string): number {
   const m = hex.match(/^#?([0-9a-f]{6})$/i);
@@ -105,6 +112,21 @@ function InfiniteLoader({ onLoadMore }: { onLoadMore: () => void }) {
   );
 }
 
+/** Viewport flag used to switch the editor chrome between desktop and sheet layouts. */
+function useMediaQuery(query: string): boolean {
+  const read = () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : false);
+  const [matches, setMatches] = useState(read);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia(query);
+    const onChange = () => setMatches(mql.matches);
+    onChange();
+    if (typeof mql.addEventListener === 'function') { mql.addEventListener('change', onChange); return () => mql.removeEventListener('change', onChange); }
+    mql.addListener(onChange); return () => mql.removeListener(onChange);
+  }, [query]);
+  return matches;
+}
+
 export default function App() {
   const [view, setView] = useState<'home' | 'editor'>('home');
   const [previewSpec, setPreviewSpec] = useState<TemplateSpec | null>(null);
@@ -150,8 +172,9 @@ export default function App() {
   const [panelCount, setPanelCount] = useState(24);
   const [catQuery, setCatQuery] = useState('');
   const [catIndex, setCatIndex] = useState(0);
-  const [assetOffset, setAssetOffset] = useState(0);
-  const [genOffset, setGenOffset] = useState(0);
+  const [libFamily, setLibFamily] = useState<string>('all');
+  const [libOffset, setLibOffset] = useState(0);
+  const [fontCat, setFontCat] = useState<FontCategory | 'All'>('Sans');
   const [catPickerOpen, setCatPickerOpen] = useState(false);
   const [catPickerQuery, setCatPickerQuery] = useState('');
   const [searchCount, setSearchCount] = useState(24);
@@ -160,6 +183,7 @@ export default function App() {
   const [bgSeed, setBgSeed] = useState(1);
   const [upscaleScale, setUpscaleScale] = useState<2 | 4>(2);
   const [presetText, setPresetText] = useState('Your text here');
+  const isCompact = useMediaQuery('(max-width: 860px)');
   const deferredHomeQuery = useDeferredValue(homeQuery);
   const deferredPanelQuery = useDeferredValue(panelQuery);
   const deferredCatQuery = useDeferredValue(catQuery);
@@ -176,6 +200,7 @@ export default function App() {
   const historyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const pendingRef = useRef<Pending | null>(null);
+  const pendingElementRef = useRef<{ svg: string; label: string } | null>(null);
   const clipboardRef = useRef<any>(null);
   const projectIdRef = useRef(uid());
   const fileRef = useRef<HTMLInputElement>(null);
@@ -194,10 +219,14 @@ export default function App() {
   const fitStage = () => {
     const wrap = wrapRef.current; if (!wrap) return;
     const { w, h } = designRef.current;
-    const base = Math.min((wrap.clientWidth - 64) / w, (wrap.clientHeight - 110) / h);
-    setFit(Math.max(0.05, base * zoomFactor));
+    // Breathing room that matches the .stage-scroll padding at every breakpoint.
+    const padX = wrap.clientWidth < 520 ? 32 : wrap.clientWidth < 900 ? 44 : 64;
+    const padY = wrap.clientHeight < 420 ? 34 : 56;
+    const base = Math.min((wrap.clientWidth - padX) / w, (wrap.clientHeight - padY) / h);
+    setFit(Math.max(0.05, Math.min(base * zoomFactor, 4)));
   };
   useEffect(() => { fitStage(); }, [zoomFactor, design.w, design.h, view]);
+  useEffect(() => { if (isCompact) setPanelOpen(false); }, [view, isCompact]);
   useEffect(() => { if (tab === 'text' || view === 'home') preloadFontPreviews(); }, [tab, view]);
 
   // Fonts arriving changes measured text, so re-issue the SVG thumbnails once.
@@ -205,10 +234,18 @@ export default function App() {
   useEffect(() => {
     if (typeof document === 'undefined' || !document.fonts) return;
     let alive = true;
-    const bump = () => { if (alive) setFontEpoch((epoch) => epoch + 1); };
+    let timer: number | undefined;
+    let bumps = 0;
+    // Web fonts arrive in waves. Re-issuing every thumbnail on each wave made
+    // the home grid flicker, so coalesce the events and re-render at most twice.
+    const bump = () => {
+      if (!alive || bumps >= 2) return;
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => { if (!alive) return; bumps += 1; setFontEpoch((epoch) => epoch + 1); }, 260);
+    };
     document.fonts.ready.then(bump).catch(() => undefined);
     document.fonts.addEventListener('loadingdone', bump);
-    return () => { alive = false; document.fonts.removeEventListener('loadingdone', bump); };
+    return () => { alive = false; if (timer) window.clearTimeout(timer); document.fonts.removeEventListener('loadingdone', bump); };
   }, []);
   useEffect(() => {
     const wrap = wrapRef.current; if (!wrap) return;
@@ -390,10 +427,17 @@ export default function App() {
   }
   async function applyPending() {
     const p = pendingRef.current; pendingRef.current = null;
-    if (!p) { await applyBlank(800, 1100, 'Untitled design'); return; }
-    if (p.kind === 'template') await applyTemplate(p.spec);
+    if (!p) { await applyBlank(800, 1100, 'Untitled design'); }
+    else if (p.kind === 'template') await applyTemplate(p.spec);
     else if (p.kind === 'blank') await applyBlank(p.w, p.h, p.label);
     else await loadProject(p.project);
+    // A vector picked on the home page rides along and lands on the new page.
+    const picked = pendingElementRef.current; pendingElementRef.current = null;
+    if (picked) {
+      const { w, h } = designRef.current;
+      await addSvgString(picked.svg, Math.min(w, h) * 0.42, w / 2, h / 2, picked.label);
+      pushHistory();
+    }
   }
 
   /* ---------------- canvas init ---------------- */
@@ -668,6 +712,7 @@ export default function App() {
       const data = JSON.parse(raw); const p = stagePoint(e);
       if (data.kind === 'asset') await addAsset(getAsset(data.cat, data.variant), p.x, p.y);
       else if (data.kind === 'gen') { const el = getGeneratedElement(data.index); await addSvgString(el.svg, Math.min(designRef.current.w, designRef.current.h) * 0.34, p.x, p.y, el.family); pushHistory(); }
+      else if (data.kind === 'lib') { const el = elementAt(data.index); await addSvgString(el.svg, Math.min(designRef.current.w, designRef.current.h) * 0.34, p.x, p.y, el.label).then((obj) => { if (obj) pushHistory(); }); }
       else if (data.kind === 'upload') await addUpload(data.url, { x: p.x, y: p.y });
       else if (data.kind === 'bg') await addImageUrl(data.url, { cover: true, name: '__bgImg' });
     } catch { /* ignore */ }
@@ -680,14 +725,30 @@ export default function App() {
   const fillVal = act && typeof act.fill === 'string' ? act.fill : (act?.fill ? ACCENT : ACCENT);
   const fontVal = isText ? (act.fontFamily || 'Arial') : 'Arial';
   const fontSizeVal = isText ? Math.round(act.fontSize || 24) : 24;
-  const pickerCats = useMemo(() => {
-    const tokens = catPickerQuery.trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-    const list = tokens.length ? CATEGORIES.filter((x) => { const n = x.name.toLowerCase(); return tokens.every((t) => n.includes(t)); }) : CATEGORIES;
-    return list.slice(0, 120);
-  }, [catPickerQuery]);
-  const elementResults = useMemo(() => deferredCatQuery.trim() ? searchElementCatalog(deferredCatQuery) : null, [deferredCatQuery]);
+  const elementResults = useMemo(() => {
+    const query = deferredCatQuery.trim();
+    if (!query) return null;
+    const authored = searchElementCatalog(query, 120).map((r) => ({ id: r.id, label: r.label, svg: r.svg }));
+    const library = searchLibrary(query, ELEMENT_SEARCH_CAP - authored.length).map((r) => ({ id: r.id, label: r.label, svg: r.svg }));
+    const seen = new Set<string>();
+    return [...authored, ...library].filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)));
+  }, [deferredCatQuery]);
+  const familyTotal = libFamily === 'motifs' ? HOLIDAY_ELEMENTS.length : libFamily === 'all' ? ELEMENT_LIBRARY_SIZE : PER_FAMILY;
+  const shownElements = Math.min(libOffset + 36, familyTotal, ELEMENT_RENDER_CAP);
+  const canLoadMoreElements = shownElements < Math.min(familyTotal, ELEMENT_RENDER_CAP);
+  const libraryTiles = useMemo(() => {
+    if (libFamily === 'motifs') return HOLIDAY_ELEMENTS.slice(0, shownElements).map((item) => ({ id: item.id, label: item.label, svg: item.svg, index: -1 }));
+    if (libFamily === 'all') return Array.from({ length: shownElements }, (_, i) => elementAt(i));
+    return libraryPage(libFamily, 0, shownElements);
+  }, [libFamily, shownElements]);
   const panelTemplates = useMemo(() => searchTemplates(deferredPanelQuery, panelKind, 0, panelCount), [deferredPanelQuery, panelKind, panelCount]);
   const homeTemplates = useMemo(() => searchTemplates(deferredHomeQuery, homeKind, 0, homeCount), [deferredHomeQuery, homeKind, homeCount]);
+  const filteredFonts = useMemo(() => {
+    const query = fontQuery.trim().toLowerCase();
+    const list = fontFamiliesIn(fontCat);
+    return query ? list.filter((f) => f.toLowerCase().includes(query)) : list;
+  }, [fontQuery, fontCat]);
+  useEffect(() => { if (tab === 'text') ensureFontGroupLoaded(fontCat); }, [tab, fontCat]);
   const stageObjects = useMemo(() => {
     void tick; const cv = c(); if (!cv) return [] as any[];
     return [...cv.getObjects()].reverse();
@@ -813,7 +874,11 @@ export default function App() {
       </div>
       <div className={`element-preview-stage ${elementPreviewBg}`}><div style={{ transform: `scale(${elementPreviewZoom})` }} dangerouslySetInnerHTML={{ __html: elementPreview.svg }} /></div>
       <p className="element-preview-disclosure">Source SVG preview. Human originality, cultural and licensing review pending.</p>
-      <div className="preview-actions"><button className="btn ghost" onClick={() => setElementPreview(null)}>Close</button><button className="btn primary" onClick={() => { const selected = elementPreview; setElementPreview(null); void addSvgString(selected.svg, Math.min(designRef.current.w, designRef.current.h) * 0.3, designRef.current.w / 2, designRef.current.h / 2, selected.label).then((obj) => { if (obj) pushHistory(); }); }}>Add editable element</button></div>
+      <div className="preview-actions"><button className="btn ghost" onClick={() => setElementPreview(null)}>Close</button><button className="btn primary" onClick={() => {
+          const selected = elementPreview; setElementPreview(null);
+          if (view === 'home') { pendingElementRef.current = { svg: selected.svg, label: selected.label }; openBlank(1080, 1080, selected.label); return; }
+          void addSvgString(selected.svg, Math.min(designRef.current.w, designRef.current.h) * 0.3, designRef.current.w / 2, designRef.current.h / 2, selected.label).then((obj) => { if (obj) pushHistory(); });
+        }}>Add editable element</button></div>
     </div>
   </div>;
 
@@ -829,7 +894,13 @@ export default function App() {
         </header>
         <section className="hero">
           <h1>What are you making<br />today?</h1>
-          <p className="hero-sub">Create posters, logos and social graphics. Preview templates before editing.</p>
+          <p className="hero-sub">Create posters, logos and social graphics. Preview every template before you edit it, then export print-ready files.</p>
+          <div className="hero-stats">
+            <div><b>{(ELEMENT_LIBRARY_SIZE + HOLIDAY_ELEMENTS.length).toLocaleString('en-US')}</b><span>vector elements</span></div>
+            <div><b>{HOLIDAY_TEMPLATES.length}</b><span>curated templates</span></div>
+            <div><b>{FONTS.length}</b><span>font families</span></div>
+            <div><b>{Object.keys(TEMPLATE_KINDS).length}</b><span>sizes &amp; formats</span></div>
+          </div>
           <div className="hero-sizes">
             {([['Poster', 800, 1100], ['Post', 1080, 1080], ['Story', 1080, 1350], ['Banner', 1600, 600], ['Logo', 800, 800], ['Slides', 1280, 720]] as const).map(([label, w, h]) => (
               <button key={label} className="size-chip" onClick={() => openBlank(w, h, label)}>{label} <span style={{ opacity: 0.55, fontWeight: 500 }}>{w}×{h}</span></button>
@@ -868,7 +939,23 @@ export default function App() {
             ))}
           </div>
           {homeTemplates.length === 0 && <div className="panel-empty">No generated templates matched this search.</div>}
-          {hasMoreTemplateResults(deferredHomeQuery, homeKind, homeTemplates.length) && <InfiniteLoader onLoadMore={() => setHomeCount((c) => c + 24)} />}
+          {hasMoreTemplateResults(deferredHomeQuery, homeKind, homeTemplates.length) && (homeCount < HOME_TEMPLATE_CAP
+            ? <InfiniteLoader onLoadMore={() => setHomeCount((c) => Math.min(HOME_TEMPLATE_CAP, c + 24))} />
+            : <button className="btn ghost wide load-more-btn" onClick={() => setHomeCount((c) => c + 24)}>Show more templates</button>)}
+          <div className="section-head"><h2>Elements &amp; type</h2><span>{(ELEMENT_LIBRARY_SIZE + HOLIDAY_ELEMENTS.length).toLocaleString('en-US')} vectors · {FONTS.length} families</span></div>
+          <p>Every element is a real vector you can drop in, recolour and edit shape by shape.</p>
+          <div className="home-elements">
+            {Array.from({ length: 12 }, (_, i) => elementAt(i * 811 + 5)).map((el) => (
+              <button key={el.id} className="asset-tile home-tile" title={el.label} aria-label={el.label} onClick={() => showElementPreview(el)}>
+                <span dangerouslySetInnerHTML={{ __html: el.svg }} />
+              </button>
+            ))}
+          </div>
+          <div className="home-fonts">
+            {['Playfair Display', 'Bebas Neue', 'Instrument Serif', 'Space Grotesk', 'Fraunces', 'Syne', 'Pinyon Script', 'Space Mono'].map((f) => (
+              <button key={f} className="home-font" style={{ fontFamily: `"${f}"` }} onMouseEnter={() => ensureFontLoaded(f)} onClick={() => openBlank(1080, 1080, `${f} specimen`)}>{f}</button>
+            ))}
+          </div>
           {projects.length > 0 && <>
             <div className="section-head"><h2>Recent</h2></div>
             <div className="recent-row">
@@ -884,6 +971,10 @@ export default function App() {
             </div>
           </>}
         </section>
+        <footer className="home-footer">
+          <div className="home-footer-mark"><span className="logo-mark small">V</span> Vekly</div>
+          <p>Design studio for print and screen. Every asset is original and reviewable.</p>
+        </footer>
         {templatePreviewDialog}
         {elementPreviewDialog}
         {toast && <div className="toast">{toast}</div>}
@@ -950,7 +1041,9 @@ export default function App() {
         </nav>
 
         {/* Side panel */}
-        <aside className={`panel ${panelOpen ? '' : 'closed'}`}>
+        {panelOpen && <button className="panel-scrim" aria-label="Close panel" tabIndex={-1} onClick={() => setPanelOpen(false)} />}
+        <aside className={`panel ${panelOpen ? '' : 'closed'}`} aria-label="Design tools">
+          <button className="panel-close" onClick={() => setPanelOpen(false)} aria-label="Close panel"><X size={18} /></button>
           {tab === 'templates' && (
             <div className="panel-body">
               <h3>Templates</h3><p>Select a template to preview it before using it.</p>
@@ -969,92 +1062,89 @@ export default function App() {
                 ))}
               </div>
               {panelTemplates.length === 0 && <div className="panel-empty">No matching templates in the current search index.</div>}
-              {hasMoreTemplateResults(deferredPanelQuery, panelKind, panelTemplates.length) && <InfiniteLoader onLoadMore={() => setPanelCount((c) => c + 24)} />}
+              {hasMoreTemplateResults(deferredPanelQuery, panelKind, panelTemplates.length) && (panelCount < PANEL_TEMPLATE_CAP
+                ? <InfiniteLoader onLoadMore={() => setPanelCount((c) => Math.min(PANEL_TEMPLATE_CAP, c + 24))} />
+                : <button className="btn ghost wide load-more-btn" onClick={() => setPanelCount((c) => c + 24)}>Show more</button>)}
             </div>
           )}
           {tab === 'elements' && (
             <div className="panel-body">
-              <h3><span className="h3-icon"><Shapes size={16} /></span>Elements</h3>
-              <div className="search-box"><Search size={16} /><input value={catQuery} onChange={(e) => { setCatQuery(e.target.value); setSearchCount(24); }} placeholder="Search elements" /></div>
+              <div className="panel-head">
+                <h3>Elements</h3>
+                <span className="panel-count">{(ELEMENT_LIBRARY_SIZE + HOLIDAY_ELEMENTS.length).toLocaleString('en-US')}</span>
+              </div>
+              <div className="search-box"><Search size={16} /><input value={catQuery} onChange={(e) => { setCatQuery(e.target.value); setSearchCount(36); }} placeholder="Search elements" /></div>
               <div className="shape-row">
                 {[{ n: 'Rectangle', I: Square }, { n: 'Circle', I: CircleIcon }, { n: 'Triangle', I: TriangleIcon }, { n: 'Star', I: Star }, { n: 'Line', I: Minus }, { n: 'Ellipse', I: CircleIcon }].map(({ n, I }) => (
-                  <button key={n} className="shape-btn" title={n} onClick={() => addShape(n)}>{n === 'Line' ? <svg width="16" height="16" viewBox="0 0 16 16"><line x1="3" y1="13" x2="13" y2="3" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg> : <I size={16} />}</button>
+                  <button key={n} className="shape-btn" title={n} aria-label={n} onClick={() => addShape(n)}>{n === 'Line' ? <svg width="16" height="16" viewBox="0 0 16 16"><line x1="3" y1="13" x2="13" y2="3" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg> : <I size={16} />}</button>
                 ))}
               </div>
               {elementResults ? (
                 <>
-                  <h4 className="panel-sub">Results</h4>
+                  <h4 className="panel-sub">Results <span className="panel-count">{elementResults.length >= ELEMENT_SEARCH_CAP ? `${ELEMENT_SEARCH_CAP}+` : elementResults.length}</span></h4>
                   {elementResults.length === 0 && <div className="panel-empty">No elements match your search</div>}
                   <div className="asset-grid">
                     {elementResults.slice(0, searchCount).map((r) => (
-                      <button key={r.id} className="asset-card" title={`${r.kind} · ${r.category}`} onClick={() => showElementPreview({ id: r.id, label: r.label, svg: r.svg })}>
-                        <span dangerouslySetInnerHTML={{ __html: r.svg }} /><small>{r.label}</small><small className="asset-preview-hint">{r.kind}</small>
+                      <button key={r.id} className="asset-tile" title={r.label} aria-label={r.label} onClick={() => showElementPreview(r)}>
+                        <span dangerouslySetInnerHTML={{ __html: r.svg }} />
                       </button>
                     ))}
                   </div>
-                  {searchCount < elementResults.length && <InfiniteLoader onLoadMore={() => setSearchCount((c) => c + 24)} />}
+                  {searchCount < elementResults.length && <InfiniteLoader onLoadMore={() => setSearchCount((c) => c + 36)} />}
                 </>
               ) : (
                 <>
-                  <h4 className="panel-sub">Original holiday motifs</h4>
-                  <div className="asset-grid">
-                    {HOLIDAY_ELEMENTS.map((item) => <button key={item.id} className="asset-card" onClick={() => showElementPreview(item)}><span dangerouslySetInnerHTML={{ __html: item.svg }} /><small>{item.label}</small><small className="asset-preview-hint">Preview · inspect vector</small></button>)}
-                  </div>
-                  <div className="cat-picker">
-                    <button className="cat-picker-btn" onClick={() => setCatPickerOpen((o) => !o)}>
-                      <span>{CATEGORIES[catIndex]?.name ?? 'Category'}</span><ChevronDown size={15} />
-                    </button>
-                    {catPickerOpen && (
-                      <div className="cat-picker-pop">
-                        <div className="search-box"><Search size={14} /><input autoFocus value={catPickerQuery} onChange={(e) => setCatPickerQuery(e.target.value)} placeholder="Find category" /></div>
-                        <div className="cat-list">
-                          {pickerCats.map((cat) => (
-                            <button key={cat.index} className={cat.index === catIndex ? 'on' : ''} onClick={() => { setCatIndex(cat.index); setAssetOffset(0); setGenOffset(0); setCatPickerOpen(false); setCatPickerQuery(''); }}>{cat.name}</button>
-                          ))}
-                          {pickerCats.length === 0 && <div className="cat-empty">No categories match</div>}
-                        </div>
-                      </div>
-                    )}
+                  <div className="chip-row">
+                    <button className={`chip ${libFamily === 'all' ? 'on' : ''}`} onClick={() => { setLibFamily('all'); setLibOffset(0); }}>All</button>
+                    <button className={`chip ${libFamily === 'motifs' ? 'on' : ''}`} onClick={() => { setLibFamily('motifs'); setLibOffset(0); }}>Holiday motifs</button>
+                    {LIBRARY_FAMILIES.map((f) => (
+                      <button key={f.id} className={`chip ${libFamily === f.id ? 'on' : ''}`} onClick={() => { setLibFamily(f.id); setLibOffset(0); }}>{f.label}</button>
+                    ))}
                   </div>
                   <div className="asset-grid">
-                    {Array.from({ length: assetOffset + 12 }, (_, i) => i).map((i) => {
-                      const a = getAsset(catIndex, i);
-                      return (
-                        <button key={a.id} className="asset-card" draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ kind: 'asset', cat: catIndex, variant: i }))} onClick={() => showElementPreview({ id: a.id, label: a.label, svg: assetSvg(a) })}>
-                          <span dangerouslySetInnerHTML={{ __html: assetSvg(a) }} /><small>{a.label}</small><small className="asset-preview-hint">Preview · inspect vector</small>
-                        </button>
-                      );
-                    })}
-                    {Array.from({ length: genOffset + 12 }, (_, i) => i).map((i) => {
-                      const el = getGeneratedElement(i);
-                      return (
-                        <button key={el.id} className="asset-card" draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ kind: 'gen', index: i }))} onClick={() => showElementPreview({ id: el.id, label: el.family, svg: el.svg })}>
-                          <span dangerouslySetInnerHTML={{ __html: el.svg }} /><small>{el.family}</small><small className="asset-preview-hint">Preview · inspect vector</small>
-                        </button>
-                      );
-                    })}
+                    {libraryTiles.map((el) => (
+                      <button key={el.id} className="asset-tile" title={el.label} aria-label={el.label} draggable
+                        onDragStart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ kind: 'lib', index: el.index }))}
+                        onClick={() => showElementPreview(el)}>
+                        <span dangerouslySetInnerHTML={{ __html: el.svg }} />
+                      </button>
+                    ))}
                   </div>
-                  <InfiniteLoader onLoadMore={() => { setAssetOffset((o) => o + 12); setGenOffset((o) => o + 12); }} />
+                  {canLoadMoreElements && <InfiniteLoader onLoadMore={() => setLibOffset((o) => o + 36)} />}
+                  {!canLoadMoreElements && shownElements >= ELEMENT_RENDER_CAP && (
+                    <p className="panel-note">Showing the first {ELEMENT_RENDER_CAP.toLocaleString('en-US')} of {familyTotal.toLocaleString('en-US')} — search or pick a family to reach the rest.</p>
+                  )}
                 </>
               )}
             </div>
           )}
           {tab === 'text' && (
             <div className="panel-body">
-              <h3>Text</h3>
+              <div className="panel-head">
+                <h3>Text</h3>
+                <span className="panel-count">{FONTS.length} fonts</span>
+              </div>
               <div className="text-presets">
                 <button className="text-preset" title="Add heading" onClick={() => addText(presetText, { size: 64, weight: 'bold' })}><span style={{ fontSize: 26, fontWeight: 800 }}>Aa</span></button>
                 <button className="text-preset" title="Add subheading" onClick={() => addText(presetText, { size: 36, weight: 'bold' })}><span style={{ fontSize: 19, fontWeight: 700 }}>Aa</span></button>
                 <button className="text-preset" title="Add body text" onClick={() => addText(presetText, { size: 22 })}><span style={{ fontSize: 14 }}>Aa</span></button>
               </div>
               <button className="btn primary wide" onClick={() => addText(presetText, {})}><Type size={15} /> Add text box</button>
-              <input value={presetText} onChange={(e) => setPresetText(e.target.value)} placeholder="Text" />
               <div className="search-box"><Search size={15} /><input value={fontQuery} onChange={(e) => setFontQuery(e.target.value)} placeholder="Search fonts" /></div>
-              <h4 className="panel-sub">Fonts</h4>
-              <div className="font-list">
-                {FONTS.filter((f) => f.toLowerCase().includes(fontQuery.trim().toLowerCase())).map((f) => (
-                  <button key={f} className={`font-row ${isText && fontVal === f ? 'on' : ''}`} style={{ fontFamily: f }} onClick={() => { ensureFontLoaded(f); if (isText && act) mutate({ fontFamily: f }); else addText(presetText, { fontFamily: f }); }}>{f}</button>
+              <div className="chip-row">
+                {(['All', ...FONT_CATEGORIES] as const).map((cat) => (
+                  <button key={cat} className={`chip ${fontCat === cat ? 'on' : ''}`} onClick={() => { setFontCat(cat); ensureFontGroupLoaded(cat); }}>{cat}</button>
                 ))}
+              </div>
+              <div className="font-list">
+                {filteredFonts.map((f) => (
+                  <button key={f} className={`font-row ${isText && fontVal === f ? 'on' : ''}`} title={f} onMouseEnter={() => ensureFontLoaded(f)} onFocus={() => ensureFontLoaded(f)}
+                    onClick={() => { ensureFontLoaded(f); if (isText && act) mutate({ fontFamily: f }); else addText(presetText, { fontFamily: f }); }}>
+                    <span className="font-name">{f}<i>{fontCategory(f)}</i></span>
+                    <span className="font-sample" style={{ fontFamily: `"${f}"` }}>Aa Bb Cc 123</span>
+                  </button>
+                ))}
+                {filteredFonts.length === 0 && <div className="panel-empty">No fonts match “{fontQuery.trim()}”</div>}
               </div>
             </div>
           )}
@@ -1092,7 +1182,7 @@ export default function App() {
               <div className="asset-grid">
                 {MOTIFS.slice(0, 12).map((m, i) => {
                   const a = getAsset(i, 5);
-                  return <button key={m.id} className="asset-card" title={m.label} onClick={() => showElementPreview({ id: `brand-${m.id}`, label: m.label, svg: assetSvg({ ...a, motifId: m.id }) })}><span dangerouslySetInnerHTML={{ __html: assetSvg({ ...a, motifId: m.id }) }} /><small className="asset-preview-hint">Preview</small></button>;
+                  return <button key={m.id} className="asset-tile" title={m.label} aria-label={m.label} onClick={() => showElementPreview({ id: `brand-${m.id}`, label: m.label, svg: assetSvg({ ...a, motifId: m.id }) })}><span dangerouslySetInnerHTML={{ __html: assetSvg({ ...a, motifId: m.id }) }} /></button>;
                 })}
               </div>
             </div>
@@ -1271,8 +1361,10 @@ export default function App() {
               <input type="range" min={10} max={250} value={Math.round(fit * 100)} onChange={(e) => {
                 const wrap = wrapRef.current; if (!wrap) return;
                 const { w, h } = designRef.current;
-                const base = Math.min((wrap.clientWidth - 64) / w, (wrap.clientHeight - 110) / h);
-                setZoomFactor(Math.max(0.2, Math.min(4, (+e.target.value / 100) / base)));
+                const padX = wrap.clientWidth < 520 ? 32 : wrap.clientWidth < 900 ? 44 : 64;
+                const padY = wrap.clientHeight < 420 ? 34 : 56;
+                const base = Math.min((wrap.clientWidth - padX) / w, (wrap.clientHeight - padY) / h);
+                setZoomFactor(Math.max(0.2, Math.min(4, (+e.target.value / 100) / Math.max(base, 0.01))));
               }} />
               <button className="btn tiny2 ghost" onClick={() => setZoomFactor(1)}>Fit</button>
             </div>

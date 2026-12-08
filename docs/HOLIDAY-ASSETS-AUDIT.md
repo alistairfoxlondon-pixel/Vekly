@@ -17,8 +17,8 @@ Run `npm run test:library` to validate the current source batch and fixtures. Cu
 
 Independent raster QC (jsdom + `@resvg/resvg-js`, no browser required) renders the whole library and the generated catalog:
 
-- all 85 elements and 425 catalog motifs render with non-trivial ink coverage (no blank or degenerate artwork);
-- all 75 curated templates and one template per catalog kind (62 kinds sampled) serialize to valid SVG with visible copy;
+- all 97 elements and 425 catalog motifs render with non-trivial ink coverage (no blank or degenerate artwork);
+- all 87 curated templates and one template per catalog kind (62 kinds sampled) serialize to valid SVG with visible copy;
 - contact sheets are regenerated from `scripts/.tmp/qc/*.mjs` and reviewed by eye before release.
 
 The app presents template previews as inline SVG produced by the same Fabric renderer used to materialize the design, with a canvas-free fallback scene renderer, backdrop control, and zoom. Elements have a separate vector-source preview with zoom and checker/light/dark backgrounds. No inline preview rendering path depends on an `<img>` decode, which is what previously produced blank white previews. Neither feature substitutes for external export verification.

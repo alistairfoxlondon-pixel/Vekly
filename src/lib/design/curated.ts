@@ -9,6 +9,8 @@ export interface HolidayTemplate {
   id: string; title: string; subtitle: string; cta: string; event: string;
   kind: string; motif: string; background: string; ink: string; accent: string;
   layout: string;
+  /** Optional per-template typography so the collection is not one typeface. */
+  headlineFont?: string; bodyFont?: string;
 }
 
 export function curatedTemplateAt(index: number): HolidayTemplate | undefined {
@@ -51,6 +53,6 @@ export function specForCurated(index: number): TemplateSpec | null {
   return {
     index, kind: template.kind as TemplateSpec['kind'], w, h, paletteIndex: 0, layout: template.layout,
     industry: template.event, title: template.title, subtitle: template.subtitle, cta: template.cta,
-    motifId: template.motif, headlineFont: 'Playfair Display', bodyFont: 'Inter',
+    motifId: template.motif, headlineFont: template.headlineFont ?? 'Playfair Display', bodyFont: template.bodyFont ?? 'Inter',
   };
 }

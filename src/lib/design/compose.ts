@@ -276,7 +276,7 @@ const editorial: Archetype = (ctx) => {
   const motifCy = h * 0.77;
   return [
     { t: 'rect', x: 0, y: h * 0.06, w: unit * 0.014, h: h * 0.22, fill: palette.accent },
-    { t: 'rect', x: margin, y: h * 0.63, w: w * 0.18, h: unit * 0.004, fill: withAlpha(palette.ink, 0.25) },
+    { t: 'rect', x: margin, y: h * 0.63, w: w - margin * 2, h: unit * 0.004, fill: withAlpha(palette.ink, 0.22) },
     { t: 'circle', cx: motifCx, cy: motifCy, r: motifSize * 0.62, fill: withAlpha(palette.pop, 0.16) },
     motifNode(ctx, motifCx, motifCy, motifSize),
     ...stack.nodes,
@@ -474,7 +474,7 @@ const patternField: Archetype = (ctx) => {
   ], ctx.measure, { align: 'center', valign: 'center', gap: 0.6 });
   return [
     ...nodes,
-    { t: 'rect', x: (w - plateW) / 2 - unit * 0.05, y: h * 0.38 - unit * 0.05, w: plateW + unit * 0.1, h: h * 0.3 + unit * 0.1, rx: unit * 0.02, fill: palette.surface, stroke: withAlpha(palette.ink, 0.14), strokeWidth: Math.max(1, unit * 0.002) },
+    { t: 'rect', x: (w - plateW) / 2 - unit * 0.05, y: h * 0.38 - unit * 0.05, w: plateW + unit * 0.1, h: h * 0.3 + unit * 0.1, rx: unit * 0.02, fill: palette.bg, stroke: withAlpha(palette.ink, 0.16), strokeWidth: Math.max(1, unit * 0.002) },
     ...stack.nodes,
   ];
 };
@@ -639,7 +639,12 @@ export function composeTemplate(spec: TemplateSpec, measure: Measurer, options: 
   };
   const motif = options.motif
     ?? (motifs.includes(spec.motifId) ? spec.motifId : motifs[Math.floor(rng() * motifs.length)]);
-  const archetypeName = options.archetype ?? chooseArchetype(spec);
+  let archetypeName = options.archetype ?? chooseArchetype(spec);
+  // Compositions built for portrait/square pages crowd a letterbox canvas, so
+  // anything wider than ~1.7:1 falls back to the banner split.
+  if (spec.w / spec.h > 1.7 && (archetypeName === 'storyCard' || archetypeName === 'badgeCenter' || archetypeName === 'editorial')) {
+    archetypeName = 'bannerSplit';
+  }
   const ctx: BuildCtx = {
     w: spec.w, h: spec.h, unit, spec, palette, mood: moods, motifs, fonts, measure, motif, rng,
   };

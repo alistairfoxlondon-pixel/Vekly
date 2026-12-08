@@ -2127,28 +2127,122 @@ export const GOOGLE_FONTS = [
   'Marcellus', 'Cormorant SC', 'IBM Plex Mono', 'JetBrains Mono', 'Alex Brush', 'Allura',
   'Khand', 'Saira Condensed',
   'Creepster', 'Nosifer', 'Eater', 'Butcherman', 'Frijole', 'Ribeye',
+  // Second wave: contemporary sans and grotesques
+  'Figtree', 'Onest', 'Instrument Sans', 'Plus Jakarta Sans', 'Albert Sans', 'Schibsted Grotesk',
+  'Epilogue', 'Red Hat Display', 'Be Vietnam Pro', 'Commissioner', 'Familjen Grotesk',
+  'Hanken Grotesk', 'Kumbh Sans', 'Spline Sans', 'Asap', 'Assistant', 'Barlow Condensed',
+  'Public Sans', 'Rethink Sans', 'Wix Madefor Display', 'Geologica', 'Gantari', 'Anybody',
+  'Anek Latin',
+  // Editorial serifs
+  'Newsreader', 'Spectral', 'Literata', 'Petrona', 'Gelasio', 'Yeseva One', 'Playfair Display SC',
+  'Prata', 'DM Serif Text', 'Instrument Serif', 'Cormorant Infant', 'Eczar', 'Marcellus SC',
+  'Gilda Display', 'Crimson Pro', 'Libre Caslon Text', 'Frank Ruhl Libre', 'Faustina',
+  'Source Serif Pro',
+  // Display and poster faces
+  'Monoton', 'Audiowide', 'Orbitron', 'Russo One', 'Zen Dots', 'Black Ops One', 'Passion One',
+  'Bowlby One', 'Syne', 'Unbounded', 'Bungee Spice', 'Climate Crisis', 'Rubik Mono One',
+  'Rubik Glitch', 'Tilt Neon', 'Stalinist One',
+  // Script and handwriting
+  'Parisienne', 'Tangerine', 'Pinyon Script', 'Kaushan Script', 'Yellowtail', 'Courgette', 'Cookie',
+  'Marck Script', 'Homemade Apple', 'Indie Flower', 'Patrick Hand', 'Architects Daughter',
+  'Gloria Hallelujah', 'Nothing You Could Do', 'La Belle Aurore', 'Amatic SC',
+  // Monospaced
+  'Space Mono', 'Fira Code', 'Source Code Pro', 'Courier Prime', 'DM Mono', 'Martian Mono',
+  'Roboto Mono', 'Ubuntu Mono', 'Anonymous Pro', 'Cousine',
 ] as const;
+export type FontCategory = 'Sans' | 'Serif' | 'Display' | 'Script' | 'Mono';
+const SCRIPT_FONTS = new Set([
+  'Caveat', 'Pacifico', 'Dancing Script', 'Lobster', 'Sacramento', 'Satisfy', 'Shadows Into Light',
+  'Great Vibes', 'Alex Brush', 'Allura', 'Parisienne', 'Tangerine', 'Pinyon Script', 'Kaushan Script',
+  'Yellowtail', 'Courgette', 'Cookie', 'Marck Script', 'Homemade Apple', 'Indie Flower',
+  'Patrick Hand', 'Architects Daughter', 'Gloria Hallelujah', 'Nothing You Could Do',
+  'La Belle Aurore', 'Amatic SC', 'Comfortaa',
+]);
+const MONO_FONTS = new Set([
+  'Inconsolata', 'IBM Plex Mono', 'JetBrains Mono', 'Space Mono', 'Fira Code', 'Source Code Pro',
+  'Courier Prime', 'DM Mono', 'Martian Mono', 'Roboto Mono', 'Ubuntu Mono', 'Anonymous Pro',
+  'Cousine', 'Consolas', 'Courier New', 'Lucida Console',
+]);
+const DISPLAY_FONTS = new Set([
+  'Bebas Neue', 'Abril Fatface', 'Alfa Slab One', 'Anton', 'Bungee', 'Righteous', 'Titan One',
+  'Archivo Black', 'Permanent Marker', 'Special Elite', 'Creepster', 'Nosifer', 'Eater',
+  'Butcherman', 'Frijole', 'Ribeye', 'Italiana', 'Monoton', 'Audiowide', 'Orbitron', 'Russo One',
+  'Zen Dots', 'Black Ops One', 'Passion One', 'Bowlby One', 'Syne', 'Unbounded', 'Bungee Spice',
+  'Climate Crisis', 'Rubik Mono One', 'Rubik Glitch', 'Tilt Neon', 'Stalinist One', 'Khand',
+  'Saira Condensed', 'Barlow Condensed', 'Oswald', 'Teko', 'Yanone Kaffeesatz',
+]);
+const SERIF_FONTS = new Set([
+  'Playfair Display', 'Merriweather', 'Lora', 'Libre Baskerville', 'Fraunces', 'Bitter',
+  'Cormorant Garamond', 'Crimson Text', 'EB Garamond', 'IBM Plex Serif', 'PT Serif', 'Roboto Slab',
+  'Rokkitt', 'Source Serif 4', 'Vollkorn', 'Zilla Slab', 'DM Serif Display', 'Cinzel', 'Bodoni Moda',
+  'Marcellus', 'Cormorant SC', 'Newsreader', 'Spectral', 'Literata', 'Petrona', 'Gelasio',
+  'Yeseva One', 'Playfair Display SC', 'Prata', 'DM Serif Text', 'Instrument Serif',
+  'Cormorant Infant', 'Eczar', 'Marcellus SC', 'Gilda Display', 'Crimson Pro', 'Libre Caslon Text',
+  'Frank Ruhl Libre', 'Faustina', 'Source Serif Pro', 'Georgia', 'Times New Roman', 'Cambria',
+  'Constantia', 'Palatino Linotype', 'Sitka Text',
+]);
+export function fontCategory(family: string): FontCategory {
+  if (SCRIPT_FONTS.has(family)) return 'Script';
+  if (MONO_FONTS.has(family)) return 'Mono';
+  if (DISPLAY_FONTS.has(family)) return 'Display';
+  if (SERIF_FONTS.has(family)) return 'Serif';
+  return 'Sans';
+}
+export const FONT_CATEGORIES: FontCategory[] = ['Sans', 'Serif', 'Display', 'Script', 'Mono'];
 export const FONTS = [...SYSTEM_FONTS, ...GOOGLE_FONTS] as const;
-const requestedFonts = new Set<string>();
+const SYSTEM_FONT_SET = new Set<string>(SYSTEM_FONTS);
+const requestedFonts = new Map<string, 'pending' | 'ok' | 'basic'>();
+
+/**
+ * Load one Google family on demand. The weight request is optimistic (400/700);
+ * families that only ship a single weight answer with a 400, so we retry once
+ * without an axis instead of leaving the row in a fallback face.
+ */
 export function ensureFontLoaded(family: string): void {
-  if (requestedFonts.has(family)) return;
-  if ((SYSTEM_FONTS as readonly string[]).includes(family)) return;
-  requestedFonts.add(family);
+  if (SYSTEM_FONT_SET.has(family) || requestedFonts.has(family)) return;
+  if (typeof document === 'undefined') return;
+  requestedFonts.set(family, 'pending');
+  const fam = family.trim().replace(/ /g, '+');
+  const base = `https://fonts.googleapis.com/css2?family=${fam}`;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  const fam = family.trim().replace(/ /g, '+');
-  link.href = `https://fonts.googleapis.com/css2?family=${fam}:ital,wght@0,400;0,700;0,900;1,400;1,700&display=swap`;
+  link.href = `${base}:wght@400;700&display=swap`;
+  link.dataset.fontFamily = family;
+  const retry = () => {
+    if (requestedFonts.get(family) !== 'pending') return;
+    requestedFonts.set(family, 'basic');
+    link.remove();
+    const plain = document.createElement('link');
+    plain.rel = 'stylesheet';
+    plain.href = `${base}&display=swap`;
+    plain.dataset.fontFamily = family;
+    document.head.appendChild(plain);
+  };
+  link.addEventListener('error', retry);
   document.head.appendChild(link);
 }
-let previewsRequested = false;
-/** Load every Google family at weight 400 in one stylesheet so the font list can preview each face. */
-export function preloadFontPreviews(): void {
-  if (previewsRequested) return;
-  previewsRequested = true;
-  const fams = GOOGLE_FONTS.map((f) => `family=${f.trim().replace(/ /g, '+')}`).join('&');
+const groupRequested = new Set<string>();
+/** Load every family in one category with a single stylesheet request. */
+export function ensureFontGroupLoaded(category: FontCategory | 'All'): void {
+  if (typeof document === 'undefined' || groupRequested.has(category)) return;
+  groupRequested.add(category);
+  const families = GOOGLE_FONTS.filter((family) => category === 'All' || fontCategory(family) === category);
+  if (!families.length) return;
+  const query = families.map((family) => `family=${family.trim().replace(/ /g, '+')}`).join('&');
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = `https://fonts.googleapis.com/css2?${fams}&display=swap`;
+  link.href = `https://fonts.googleapis.com/css2?${query}&display=swap`;
+  link.dataset.fontGroup = category;
   document.head.appendChild(link);
+}
+export function fontFamiliesIn(category: FontCategory | 'All'): string[] {
+  return FONTS.filter((family) => category === 'All' || fontCategory(family) === category);
+}
+let previewsRequested = false;
+/** Warm the families used by curated and generated templates only. */
+export function preloadFontPreviews(): void {
+  if (previewsRequested || typeof document === 'undefined') return;
+  previewsRequested = true;
+  for (const family of new Set(FONT_PAIRINGS.flatMap((pair) => [pair.headline, pair.body]))) ensureFontLoaded(family);
 }
 export const EMPTY_DESIGN = { w: 1080, h: 1080 };

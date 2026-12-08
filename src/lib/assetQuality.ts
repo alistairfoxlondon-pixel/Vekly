@@ -106,6 +106,18 @@ const taxonomy: Record<string, { category: string; subcategory: string; region: 
   'book-launch': { category: 'Book launch', subcategory: 'Literary illustration', region: 'International', keywords: ['book', 'open book', 'launch', 'reading'], use: ['invitation', 'poster', 'social post'] },
   'gallery-easel': { category: 'Gallery opening', subcategory: 'Art illustration', region: 'International', keywords: ['easel', 'canvas', 'gallery', 'exhibition'], use: ['invitation', 'poster', 'social post'] },
   'pet-paw-heart': { category: 'Pet adoption', subcategory: 'Animal welfare', region: 'International', keywords: ['paw', 'heart', 'pet adoption', 'rescue'], use: ['poster', 'social post', 'flyer'] },
+  'diwali-clay-lamp': { category: 'Diwali', subcategory: 'Festival illustration', region: 'South Asia', keywords: ['diya', 'clay lamp', 'light', 'diwali'], use: ['greeting card', 'poster', 'social post'] },
+  'eid-crescent-lantern': { category: 'Eid', subcategory: 'Festival illustration', region: 'Middle East and beyond', keywords: ['crescent', 'lantern', 'eid', 'ramadan'], use: ['invitation', 'poster', 'social post'] },
+  'holi-powder-bowl': { category: 'Holi', subcategory: 'Festival illustration', region: 'South Asia', keywords: ['holi', 'powder', 'colour', 'bowl'], use: ['poster', 'social post', 'flyer'] },
+  'bonfire-night-flame': { category: 'Bonfire Night', subcategory: 'Seasonal illustration', region: 'United Kingdom', keywords: ['bonfire', 'flame', 'fireworks', 'autumn'], use: ['poster', 'social post', 'banner'] },
+  'poppy-remembrance': { category: 'Remembrance', subcategory: 'Commemorative symbol', region: 'United Kingdom and Commonwealth', keywords: ['poppy', 'remembrance', 'memorial'], use: ['poster', 'programme', 'social post'] },
+  'autumn-leaf-wreath': { category: 'Autumn harvest', subcategory: 'Wreath', region: 'International', keywords: ['wreath', 'leaf', 'autumn', 'harvest'], use: ['menu', 'poster', 'packaging'] },
+  'winter-mitten': { category: 'Christmas and winter', subcategory: 'Seasonal illustration', region: 'International', keywords: ['mitten', 'snow', 'winter', 'knit'], use: ['greeting card', 'market flyer', 'sticker'] },
+  'coffee-cup-steam': { category: 'Coffee shop', subcategory: 'Hospitality illustration', region: 'International', keywords: ['coffee', 'cup', 'steam', 'cafe'], use: ['menu', 'social post', 'card'] },
+  'book-stack': { category: 'Books and publishing', subcategory: 'Editorial illustration', region: 'International', keywords: ['book', 'stack', 'reading', 'library'], use: ['poster', 'social post', 'bookmark'] },
+  'concert-ticket-stub': { category: 'Live music', subcategory: 'Ticketing illustration', region: 'International', keywords: ['ticket', 'concert', 'gig', 'stub'], use: ['ticket', 'social post', 'poster'] },
+  'lny-firecracker': { category: 'Lunar New Year', subcategory: 'Festival illustration', region: 'East Asia', keywords: ['firecracker', 'lunar new year', 'celebration'], use: ['social post', 'poster', 'market flyer'] },
+  'gallery-frame': { category: 'Galleries and museums', subcategory: 'Editorial illustration', region: 'International', keywords: ['frame', 'gallery', 'art', 'exhibition'], use: ['invitation', 'poster', 'programme'] },
   'harvest-wheat': { category: 'Autumn harvest', subcategory: 'Seasonal illustration', region: 'International', keywords: ['wheat', 'harvest', 'autumn', 'grain'], use: ['greeting card', 'poster', 'packaging'] },
 };
 

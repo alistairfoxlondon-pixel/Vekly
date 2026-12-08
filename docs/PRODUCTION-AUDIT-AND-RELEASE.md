@@ -65,11 +65,11 @@ Added `src/lib/assetSearch.ts` for token-complete, relevance-ranked element sear
 ## Test results
 
 - `npm run typecheck` — PASS.
-- `npm run test:library` — PASS (32 assertions): 85/85 source motifs pass structural checks; 75/75 template records pass basic metadata checks; every curated template resolves its element; Halloween/pumpkin multi-token element/template searches return relevant hits; no-query-match pagination stops; template preview helper forces render, emits SVG data URLs, and rejects empty/blank scenes; 0 in-batch exact/paint-only duplicates detected; 0 human-approved / commercially cleared.
+- `npm run test:library` — PASS (32 assertions): 97/97 source motifs pass structural checks; 87/87 template records pass basic metadata checks; every curated template resolves its element; Halloween/pumpkin multi-token element/template searches return relevant hits; no-query-match pagination stops; template preview helper forces render, emits SVG data URLs, and rejects empty/blank scenes; 0 in-batch exact/paint-only duplicates detected; 0 human-approved / commercially cleared.
 - `npm run build` — PASS (TypeScript plus Vite production bundle).
 - Live Vite dev server — started on `0.0.0.0:5173`; HTTP `HEAD /` returned 200.
 - Headless app flows (`scripts/.tmp/e2e3.mjs`, jsdom): 99 template cards load with zero empty thumbnails; search `diwali` narrows to 3 and a nonsense query to 0; the kind filter returns only that kind; the preview modal opens with inline SVG and a working backdrop/zoom toolbar; "Use template" builds a 11-object canvas with 10 layer rows; element insertion adds a layer (10 → 11); the export menu lists PNG/JPG/SVG/PDF/AI-compatible PDF/EPS/PSD/Project; zero console errors.
-- Raster QC (`scripts/.tmp/qc/*.mjs`): 425/425 motifs and 85/85 elements have non-trivial ink; 75/75 curated templates, one template per catalog kind (62) and one per seasonal industry (14) serialize valid SVG with visible copy.
+- Raster QC (`scripts/.tmp/qc/*.mjs`): 425/425 motifs and 97/97 elements have non-trivial ink; 75/87 curated templates, one template per catalog kind (62) and one per seasonal industry (14) serialize valid SVG with visible copy.
 - SVG/EPS cases in test script — PASS for supported simple SVG and expected rejection of raster/opacity constructs.
 - Native EPS/AI/PDF/SVG application validation — NOT RUN.
 - Desktop/mobile/cross-browser interaction and visual tests — NOT RUN.
@@ -95,3 +95,21 @@ Added `src/lib/assetSearch.ts` for token-complete, relevance-ranked element sear
 5. Add browser automation (desktop/mobile), accessibility and memory/performance tests; cover save/import/search/template/layers/resize/undo/export.
 6. Validate editable exports in target vector software and document unsupported SVG primitives, fonts, transparencies and image embedding.
 7. Fix the largest bundle/model transfer strategy and evaluate lazy loading/caching under constrained networks.
+
+## Element library and typography scale
+
+- **Browsable element library.** `src/lib/elementLibrary.ts` exposes a deterministic
+  131,328-element library (57 generator families × 2,304 seeds each) on top of the
+  97 authored motifs. Browsing is index-based, so no payload is shipped and the panel
+  renders at most 216 tiles per visit; search walks family names and seed numbers only.
+- **Element tiles are artwork only.** Every element, mark and library tile renders as
+  the vector with no caption, badge or hover label — matching the canvas, which has no
+  such chrome. Names survive as `title`/`aria-label` for tooltips and screen readers.
+- **Fonts.** 213 families (28 system + 185 Google) with per-family category metadata and
+  a specimen picker. Family requests are self-healing: the 400/700 request falls back to
+  the default axis when a family only ships a single weight, and previews load one
+  stylesheet per category instead of one request per family.
+- **Responsive chrome.** The editor uses `100dvh`, safe-area insets and a sheet-based
+  panel under 760 px (bottom navigation, scrim, close control), with a scrollable
+  context bar, wrapping page bar and a stage that centres with `margin:auto` so zoomed
+  canvases stay reachable. Font-arrival re-renders are coalesced to at most two.
