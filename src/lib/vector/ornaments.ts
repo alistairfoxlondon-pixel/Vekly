@@ -205,17 +205,14 @@ function swag(p: Palette): string {
     return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="${i % 3 === 0 ? p.accent : p.ink}"/>`;
   }).join('');
   const arm = `
-    <path d="M250 250V404" ${stroke(p.ink, 4)}/>
-    ${lozenge(250, 232, 16, p.ink)}
-    <circle cx="250" cy="430" r="27" ${stroke(p.ink, 4)}/>
-    <circle cx="250" cy="430" r="8" fill="${p.accent}"/>`;
+    <circle cx="250" cy="430" r="28" ${stroke(p.ink, 5)}/>
+    <circle cx="250" cy="430" r="9" fill="${p.accent}"/>`;
   return frame(
     p,
     `${beads}${arm}<g transform="translate(1200 0) scale(-1 1)">${arm}</g>
      <circle cx="600" cy="720" r="74" fill="${p.bg}" stroke="${p.ink}" stroke-width="4"/>
      ${lozenge(600, 720, 48, p.ink)}
-     ${lozenge(600, 720, 28, p.accent)}
-     ${leaf(600, 800, 70, 20, 90, p.ink)}`,
+     ${lozenge(600, 720, 28, p.accent)}`,
   );
 }
 

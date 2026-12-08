@@ -57,8 +57,8 @@ function gingham(p: Palette): string {
   const step = 120;
   const bars: string[] = [];
   for (let x = 0; x < SIZE; x += step) {
-    bars.push(`<rect x="${x}" y="0" width="${step * 0.44}" height="${SIZE}" fill="${p.soft}" opacity=".85"/>`);
-    bars.push(`<rect x="${x + step * 0.7}" y="0" width="${step * 0.16}" height="${SIZE}" fill="${p.accent}" opacity=".7"/>`);
+    bars.push(`<rect x="${x}" y="0" width="${step * 0.44}" height="${SIZE}" fill="${p.ink}" opacity=".16"/>`);
+    bars.push(`<rect x="${x + step * 0.7}" y="0" width="${step * 0.16}" height="${SIZE}" fill="${p.accent}" opacity=".85"/>`);
   }
   const vertical = bars.join('');
   const horizontal = `<g>${bars.join('')}</g>`;
