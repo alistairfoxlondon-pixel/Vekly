@@ -698,6 +698,34 @@ export default function App() {
   function openProject(p: SavedProject) { pendingRef.current = { kind: 'project', project: p }; setView('editor'); if (canvasRef.current) window.setTimeout(() => void applyPending(), 30); }
 
   const previewCache = useRef(new Map<string, PreviewArtwork>());
+  const previewDialogRef = useRef<HTMLDivElement | null>(null);
+
+  // Shared modal behaviour for both preview dialogs: lock page scroll, move
+  // focus inside, keep Tab within the dialog and restore focus on close.
+  useEffect(() => {
+    const open = Boolean(previewSpec || elementPreview);
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const { overflow } = document.body.style;
+    document.body.style.overflow = 'hidden';
+    const focusables = () => [...(document.querySelectorAll<HTMLElement>('.preview-dialog button, .preview-dialog input, .preview-dialog select, .preview-dialog [tabindex]:not([tabindex="-1"])'))].filter((el) => !el.hasAttribute('disabled'));
+    window.setTimeout(() => focusables()[0]?.focus(), 30);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const items = focusables();
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = overflow;
+      document.removeEventListener('keydown', onKey);
+      previous?.focus?.();
+    };
+  }, [previewSpec, elementPreview]);
 
   useEffect(() => {
     if (!previewSpec) { setPreviewArt(null); setPreviewStatus('idle'); return; }
@@ -750,7 +778,7 @@ export default function App() {
   }, [elementPreview]);
 
   const templatePreviewDialog = previewSpec && <div className="preview-overlay" onClick={() => setPreviewSpec(null)}>
-    <div className="preview-dialog" role="dialog" aria-modal="true" aria-label={`Preview of ${previewSpec.title}`} onClick={(e) => e.stopPropagation()}>
+    <div className="preview-dialog" ref={previewDialogRef} role="dialog" aria-modal="true" aria-label={`Preview of ${previewSpec.title}`} onClick={(e) => e.stopPropagation()}>
       <div className="preview-heading">
         <div><h2>{previewSpec.title}</h2><p>{previewSpec.kind} · {previewSpec.w} × {previewSpec.h} · {previewSpec.industry}</p></div>
         <button className="icon-btn" aria-label="Close preview" onClick={() => setPreviewSpec(null)}><X size={20} /></button>

@@ -70,7 +70,7 @@ textarea { resize: none; }
 .tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 14px; }
 .tpl-card { text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 0; overflow: hidden; padding: 0; transition: transform .14s ease, box-shadow .14s ease; }
 .tpl-card:hover { box-shadow: 0 10px 24px rgba(20,20,20,.12); transform: translateY(-2px); }
-.tpl-thumb { display: block; width: 100%; background: #f2f2f0; overflow: hidden; }
+.tpl-thumb { display: block; width: 100%; background: #f2f2f0; overflow: hidden; content-visibility: auto; contain-intrinsic-size: 208px 168px; }
 .tpl-thumb svg { width: 100%; height: 100%; display: block; }
 .tpl-preview { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 7px; padding: 16px; text-align: left; }
 .tpl-block { position: absolute; right: 0; top: 0; bottom: 0; width: 34%; opacity: .92; }
