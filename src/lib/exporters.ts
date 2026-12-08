@@ -88,7 +88,7 @@ export async function exportAI(canvas: AnyCanvas, title: string) {
   // This is a PDF-compatible vector payload, not a native Illustrator document.
   // Never disguise a raster fallback as an editable vector .ai file.
   const blob = await buildVectorPdf(canvas);
-  if (blob.size < 8) throw new Error('AI-compatible vector export returned an empty file. Try SVG or project JSON.');
+  if (blob.size < 8) throw new Error('AI export returned an empty file. Try SVG or project file.');
   saveBlob(`${slug(title)}.ai`, blob);
 }
 export async function exportPDF(canvas: AnyCanvas, title: string) {
@@ -257,8 +257,8 @@ export function inspectEPSCompatibility(svgText: string): string[] {
       if (paint && paint !== 'none' && !parseColor(paint)) issues.add(`unsupported paint color: ${paint}`);
     }
     if (styles['stroke-dasharray'] || el.hasAttribute('stroke-dasharray')) issues.add('dashed strokes');
-    if ((styles['stroke-linecap'] || el.getAttribute('stroke-linecap')) && (styles['stroke-linecap'] || el.getAttribute('stroke-linecap')) !== 'butt') issues.add('non-default stroke caps');
-    if ((styles['stroke-linejoin'] || el.getAttribute('stroke-linejoin')) && (styles['stroke-linejoin'] || el.getAttribute('stroke-linejoin')) !== 'miter') issues.add('non-default stroke joins');
+    if ((styles['stroke-linecap'] || el.getAttribute('stroke-linecap')) && (styles['stroke-linecap'] || el.getAttribute('stroke-linecap')) !== 'butt') issues.add('unusual stroke caps');
+    if ((styles['stroke-linejoin'] || el.getAttribute('stroke-linejoin')) && (styles['stroke-linejoin'] || el.getAttribute('stroke-linejoin')) !== 'miter') issues.add('unusual stroke joins');
     if (el.tagName.toLowerCase() === 'text') {
       const anchor = styles['text-anchor'] || el.getAttribute('text-anchor');
       if (anchor && anchor !== 'start') issues.add('centered or right-aligned live text');

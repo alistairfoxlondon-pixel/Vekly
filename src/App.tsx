@@ -4,7 +4,7 @@ import {
   loadSVGFromString, util as fabricUtil,
 } from 'fabric';
 import {
-  Search, Plus, Undo2, Redo2, Download, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Upload, Type, Shapes,
+  Plus, Undo2, Redo2, Download, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Upload, Type, Shapes,
   Layers, Sparkles, Trash2, Copy, Lock, Eye, EyeOff, Image as ImageIcon, Palette, X, Check, Bold, Italic,
   Underline, PenTool, Maximize2, Save, Star, Square, Circle as CircleIcon, Triangle as TriangleIcon, Minus,
   ArrowUp, ArrowDown, Home, RefreshCw, FolderOpen, Eraser, MousePointer2, AlignLeft, AlignCenter, AlignRight,
@@ -28,6 +28,8 @@ import { sanitizeSvgForImport, svgDataUrlToText, svgTextToDataUrl } from './lib/
 import { generateAiBackground, proceduralBackground, removeBackgroundAI, srcToDataURL, upscaleAI } from './lib/ai';
 import { exportAI, exportEPS, exportJSON, exportPDF, exportPSD, exportRaster, exportSVG } from './lib/exporters';
 import { deleteProject, listProjects, saveProject, uid, type SavedProject } from './lib/projects';
+import { VECTOR_FAMILIES, VECTOR_TEMPLATES, vectorById, vectorSvg, type VectorTemplate } from './lib/vectorTemplates';
+import { ICON_GROUPS, ICONS } from './lib/iconSet';
 
 type Tab = 'templates' | 'elements' | 'text' | 'uploads' | 'brand' | 'ai' | 'layers' | 'projects';
 type Pending = { kind: 'template'; spec: TemplateSpec } | { kind: 'blank'; w: number; h: number; label: string } | { kind: 'project'; project: SavedProject };
@@ -88,25 +90,25 @@ function TemplatePreview({ spec, h = 168, fontEpoch = 0 }: { spec: TemplateSpec;
 }
 
 
-/** Vekly brand mark: gradient tile with a single white geometric V. */
-function VeklyMark({ size = 32, radius = 11 }: { size?: number; radius?: number }) {
-  const gid = `vk-brand-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+/**
+ * Vekly mark: a single ring with a geometric V. The ring and the V share the
+ * same stroke logic, so the mark holds together from 20px to 96px. Below 30px
+ * the accent dot is dropped, which keeps the favicon and tab icon crisp.
+ */
+function VeklyMark({ size = 32, dot }: { size?: number; dot?: boolean }) {
+  const withDot = dot ?? size >= 30;
   return (
-    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id={gid} x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#7d2ae8" /><stop offset="1" stopColor="#00c4cc" />
-        </linearGradient>
-      </defs>
-      <rect width="40" height="40" rx={radius} fill={`url(#${gid})`} />
-      <path d="M11.6 12.2 20 28.2l8.4-16" fill="none" stroke="#fff" strokeWidth="4.1" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" strokeWidth="4.6" />
+      <path d="M19.4 20.6 29.6 44.2a2.6 2.6 0 0 0 4.8 0L44.6 20.6" fill="none" stroke="currentColor" strokeWidth="6.6" strokeLinecap="round" strokeLinejoin="round" />
+      {withDot && <circle cx="45.8" cy="15.2" r="4.2" fill="currentColor" />}
     </svg>
   );
 }
 function BrandLock({ size = 30, word = true }: { size?: number; word?: boolean }) {
   return (
     <span className="brand-lock">
-      <VeklyMark size={size} />
+      <span className="brand-mark"><VeklyMark size={size} /></span>
       {word && <span className="brand-word">Vekly</span>}
     </span>
   );
@@ -161,6 +163,10 @@ function useMediaQuery(query: string): boolean {
 export default function App() {
   const [view, setView] = useState<'home' | 'editor'>('home');
   const [previewSpec, setPreviewSpec] = useState<TemplateSpec | null>(null);
+  const [previewVector, setPreviewVector] = useState<VectorTemplate | null>(null);
+  const [vectorFamily, setVectorFamily] = useState<'All' | VectorTemplate['family']>('All');
+  const [vectorCount, setVectorCount] = useState(24);
+  const [iconGroup, setIconGroup] = useState<string>('All');
   const [elementPreview, setElementPreview] = useState<{ id: string; label: string; svg: string } | null>(null);
   const [elementPreviewBg, setElementPreviewBg] = useState<'checker' | 'light' | 'dark'>('checker');
   const [elementPreviewZoom, setElementPreviewZoom] = useState(1);
@@ -232,7 +238,8 @@ export default function App() {
   const historyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const pendingRef = useRef<Pending | null>(null);
-  const pendingElementRef = useRef<{ svg: string; label: string } | null>(null);
+  const pendingElementRef = useRef<{ svg: string; label: string; fit?: number } | null>(null);
+  const pendingVectorRef = useRef<VectorTemplate | null>(null);
   const clipboardRef = useRef<any>(null);
   const projectIdRef = useRef(uid());
   const fileRef = useRef<HTMLInputElement>(null);
@@ -259,7 +266,7 @@ export default function App() {
   };
   useEffect(() => { fitStage(); }, [zoomFactor, design.w, design.h, view]);
   useEffect(() => { if (isCompact) setPanelOpen(false); }, [view, isCompact]);
-  useEffect(() => { if (tab === 'text' || view === 'home') preloadFontPreviews(); }, [tab, view]);
+  useEffect(() => { if (tab === 'text' && view === 'editor') preloadFontPreviews(); }, [tab, view]);
 
   // Fonts arriving changes measured text, so re-issue the SVG thumbnails once.
   const [fontEpoch, setFontEpoch] = useState(0);
@@ -444,15 +451,16 @@ export default function App() {
       resetHistory(); bump(); setDirty(false);
     }
   }
-  async function applyBlank(w: number, h: number, label: string) {
+  async function applyBlank(w: number, h: number, label: string, placeholder = true) {
     const cv = c(); if (!cv) return;
     applyingRef.current = true;
     setDesignSize(w, h); cv.clear(); cv.backgroundColor = '#FFFFFF';
     setBackground('#FFFFFF', 'Background');
     setTitle(label);
-    const t = addText(label, { size: Math.min(w, h) * 0.055, weight: 'bold', y: h * 0.44 });
-    const s = addText('Start designing', { size: Math.min(w, h) * 0.028, y: h * 0.54, fill: '#6B7280' });
-    void t; void s;
+    if (placeholder) {
+      addText(label, { size: Math.min(w, h) * 0.055, weight: 'bold', y: h * 0.44 });
+      addText('Start designing', { size: Math.min(w, h) * 0.028, y: h * 0.54, fill: '#6B7280' });
+    }
     pagesRef.current = [{ json: serialize(), w, h }];
     setPageMeta([{ w, h }]); currentPageRef.current = 0; setCurrentPage(0);
     applyingRef.current = false; resetHistory(); bump(); setDirty(false);
@@ -461,13 +469,19 @@ export default function App() {
     const p = pendingRef.current; pendingRef.current = null;
     if (!p) { await applyBlank(800, 1100, 'Untitled design'); }
     else if (p.kind === 'template') await applyTemplate(p.spec);
-    else if (p.kind === 'blank') await applyBlank(p.w, p.h, p.label);
+    else if (p.kind === 'blank') await applyBlank(p.w, p.h, p.label, !pendingVectorRef.current);
     else await loadProject(p.project);
     // A vector picked on the home page rides along and lands on the new page.
+    const pickedVector = pendingVectorRef.current; pendingVectorRef.current = null;
+    if (pickedVector) {
+      const { w, h } = designRef.current;
+      await addSvgString(vectorSvg(pickedVector.id), Math.min(w, h) * 0.94, w / 2, h / 2, pickedVector.title);
+      pushHistory();
+    }
     const picked = pendingElementRef.current; pendingElementRef.current = null;
     if (picked) {
       const { w, h } = designRef.current;
-      await addSvgString(picked.svg, Math.min(w, h) * 0.42, w / 2, h / 2, picked.label);
+      await addSvgString(picked.svg, Math.min(w, h) * (picked.fit ?? 0.42), w / 2, h / 2, picked.label);
       pushHistory();
     }
   }
@@ -787,6 +801,13 @@ export default function App() {
   }, [tick, view]);
 
   function openTemplate(spec: TemplateSpec) { pendingRef.current = { kind: 'template', spec }; setView('editor'); if (canvasRef.current) window.setTimeout(() => void applyPending(), 30); }
+  function openVector(t: VectorTemplate) {
+    pendingVectorRef.current = t;
+    pendingRef.current = { kind: 'blank', w: t.w, h: t.h, label: t.title };
+    projectIdRef.current = uid();
+    setView('editor');
+    if (canvasRef.current) window.setTimeout(() => void applyPending(), 30);
+  }
   function openBlank(w: number, h: number, label: string) { pendingRef.current = { kind: 'blank', w, h, label }; projectIdRef.current = uid(); setView('editor'); if (canvasRef.current) window.setTimeout(() => void applyPending(), 30); }
   function openProject(p: SavedProject) { pendingRef.current = { kind: 'project', project: p }; setView('editor'); if (canvasRef.current) window.setTimeout(() => void applyPending(), 30); }
 
@@ -901,7 +922,7 @@ export default function App() {
       </div>
       <div className={`preview-art ${previewBackdrop}`}>
         {previewStatus === 'loading' && <div className="preview-loading" role="status"><span className="load-dots"><i /><i /><i /></span><span>Rendering preview…</span></div>}
-        {previewStatus === 'error' && <div className="preview-failure" role="alert"><b>This template could not be rendered.</b><span>{previewError}</span><button className="btn ghost sm" onClick={() => setPreviewAttempt((attempt) => attempt + 1)}>Try again</button></div>}
+        {previewStatus === 'error' && <div className="preview-failure" role="alert"><b>Preview failed</b><span>{previewError}</span><button className="btn ghost sm" onClick={() => setPreviewAttempt((attempt) => attempt + 1)}>Try again</button></div>}
         {previewArt && <div className="preview-svg" style={{ width: `${Math.round(previewArt.width * previewZoom * 0.6)}px`, maxWidth: '100%' }} dangerouslySetInnerHTML={{ __html: previewArt.svg }} />}
       </div>
       <div className="preview-actions">
@@ -911,15 +932,29 @@ export default function App() {
       </div>
     </div>
   </div>;
+  const vectorPreviewDialog = previewVector && <div className="preview-overlay" onClick={() => setPreviewVector(null)}>
+    <div className="vector-dialog" role="dialog" aria-modal="true" aria-label={previewVector.title} onClick={(e) => e.stopPropagation()}>
+      <div className="vector-dialog-art" dangerouslySetInnerHTML={{ __html: vectorSvg(previewVector.id) }} />
+      <div className="vector-dialog-bar">
+        <div className="vector-dialog-meta">
+          <b>{previewVector.title}</b>
+          <span>{previewVector.family} · {previewVector.w} × {previewVector.h}</span>
+        </div>
+        <div className="vector-dialog-actions">
+          <button className="btn ghost" onClick={() => setPreviewVector(null)}>Close</button>
+          <button className="btn primary" onClick={() => { const t = previewVector; setPreviewVector(null); if (view === 'home') openVector(t); else void addSvgString(vectorSvg(t.id), Math.min(designRef.current.w, designRef.current.h) * 0.9, designRef.current.w / 2, designRef.current.h / 2, t.title).then((o) => { if (o) pushHistory(); }); }}>Use</button>
+        </div>
+      </div>
+    </div>
+  </div>;
   const elementPreviewDialog = elementPreview && <div className="preview-overlay" onClick={() => setElementPreview(null)}>
     <div className="preview-dialog element-preview-dialog" role="dialog" aria-modal="true" aria-label={`${elementPreview.label} vector preview`} onClick={(e) => e.stopPropagation()}>
-      <div className="preview-heading"><div><h2>{elementPreview.label}</h2><p>SVG source preview · scalable vector · individual shapes remain editable after insertion</p></div><button className="icon-btn" aria-label="Close preview" onClick={() => setElementPreview(null)}><X size={20} /></button></div>
+      <div className="preview-heading"><div><h2>{elementPreview.label}</h2><p>Editable vector</p></div><button className="icon-btn" aria-label="Close preview" onClick={() => setElementPreview(null)}><X size={20} /></button></div>
       <div className="element-preview-controls">
         <label>Canvas <select value={elementPreviewBg} onChange={(e) => setElementPreviewBg(e.target.value as typeof elementPreviewBg)}><option value="checker">Transparent checker</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
         <label>Zoom <input aria-label="Preview zoom" type="range" min={50} max={200} value={elementPreviewZoom * 100} onChange={(e) => setElementPreviewZoom(+e.target.value / 100)} /></label>
       </div>
       <div className={`element-preview-stage ${elementPreviewBg}`}><div style={{ transform: `scale(${elementPreviewZoom})` }} dangerouslySetInnerHTML={{ __html: elementPreview.svg }} /></div>
-      <p className="element-preview-disclosure">Source SVG preview. Human originality, cultural and licensing review pending.</p>
       <div className="preview-actions"><button className="btn ghost" onClick={() => setElementPreview(null)}>Close</button><button className="btn primary" onClick={() => {
           const selected = elementPreview; setElementPreview(null);
           if (view === 'home') { pendingElementRef.current = { svg: selected.svg, label: selected.label }; openBlank(1080, 1080, selected.label); return; }
@@ -930,145 +965,95 @@ export default function App() {
 
   /* ================= HOME ================= */
   if (view === 'home') {
-    const curatedFiltered = curatedTemplates.filter(
-      (t) => (homeKind === 'All' || t.kind === homeKind) && queryMatches(deferredHomeQuery, t.title, t.subtitle, t.cta, t.industry, t.kind, t.motifId),
-    );
-    const heroPicks = [curatedTemplates[4], curatedTemplates[19], curatedTemplates[41]].filter(Boolean);
+    const term = deferredHomeQuery.trim().toLowerCase();
+    const vectors = VECTOR_TEMPLATES.filter((t) => (vectorFamily === 'All' || t.family === vectorFamily)
+      && (!term || `${t.title} ${t.family}`.toLowerCase().includes(term)));
     const jumpTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const heroPicks = ['v-emblem-coffee-noir', 'v-pattern-deco-ivory', 'v-mono-orbit-clay', 'v-ribbon-rosette-forest']
+      .map((id) => vectorById(id))
+      .filter(Boolean) as VectorTemplate[];
     return (
       <div className="home">
         <header className="home-nav">
-          <a className="home-brand" href="#" onClick={(e) => { e.preventDefault(); document.querySelector('.home')?.scrollTo({ top: 0, behavior: 'smooth' }); }}>
-            <BrandLock size={30} />
-          </a>
+          <button className="home-brand" onClick={() => document.querySelector('.home')?.scrollTo({ top: 0, behavior: 'smooth' })}>
+            <BrandLock size={28} />
+          </button>
           <nav className="home-links" aria-label="Sections">
             <a href="#templates" onClick={(e) => { e.preventDefault(); jumpTo('templates'); }}>Templates</a>
-            <a href="#elements" onClick={(e) => { e.preventDefault(); jumpTo('elements'); }}>Elements</a>
+            <a href="#icons" onClick={(e) => { e.preventDefault(); jumpTo('icons'); }}>Icons</a>
             <a href="#type" onClick={(e) => { e.preventDefault(); jumpTo('type'); }}>Type</a>
             {projects.length > 0 && <a href="#recent" onClick={(e) => { e.preventDefault(); jumpTo('recent'); }}>Recent</a>}
           </nav>
           <div className="home-nav-actions">
-            <button className="btn ghost home-blank" onClick={() => openBlank(1080, 1080, 'Untitled design')}><Plus size={16} /> Blank</button>
-            <button className="btn gradient" onClick={() => openBlank(800, 1100, 'Untitled design')}>Create a design</button>
+            <button className="btn ghost home-blank" onClick={() => openBlank(1080, 1080, 'Untitled')}><Plus size={16} /> Blank</button>
+            <button className="btn primary" onClick={() => openBlank(1080, 1080, 'Untitled')}>Create</button>
           </div>
         </header>
 
         <section className="hero">
           <div className="hero-copy">
-            <span className="hero-eyebrow">Vector design studio</span>
-            <h1>Design anything,<br /><span className="grad-text">beautifully.</span></h1>
-            <p className="hero-sub">
-              {HOLIDAY_TEMPLATES.length} curated designs, {(ELEMENT_LIBRARY_SIZE + HOLIDAY_ELEMENTS.length).toLocaleString('en-US')} vector
-              elements and {FONTS.length} typefaces — every layer editable, every file print-ready.
-            </p>
+            <h1>Design anything,<br /><span className="accent-text">beautifully.</span></h1>
             <div className="hero-search">
-              <Search size={19} />
-              <input value={homeQuery} onChange={(e) => { setHomeQuery(e.target.value); setHomeCount(24); }} placeholder="Search templates, occasions and styles" aria-label="Search templates" />
-              <button className="btn gradient" onClick={() => jumpTo('templates')}>Search</button>
-            </div>
-            <div className="hero-sizes">
-              {([['Poster', 800, 1100], ['Post', 1080, 1080], ['Story', 1080, 1350], ['Banner', 1600, 600], ['Logo', 800, 800], ['Slides', 1280, 720]] as const).map(([label, w, h]) => (
-                <button key={label} className="size-chip" onClick={() => openBlank(w, h, label)}>
-                  <b>{label}</b><span>{w}×{h}</span>
-                </button>
-              ))}
+              <input
+                value={homeQuery}
+                onChange={(e) => { setHomeQuery(e.target.value); setVectorCount(24); }}
+                placeholder="Search templates"
+                aria-label="Search templates"
+              />
+              <button className="btn primary" onClick={() => jumpTo('templates')}>Search</button>
             </div>
           </div>
           <div className="hero-art" aria-hidden="true">
-            {heroPicks.map((spec, i) => (
-              <button key={spec.index} className={`hero-card hero-card-${i}`} onClick={() => setPreviewSpec(spec)} tabIndex={-1}>
-                <TemplatePreview spec={spec} fontEpoch={fontEpoch} h={i === 1 ? 320 : 250} />
+            {heroPicks.map((t, i) => (
+              <button key={t.id} className={`hero-card hero-card-${i}`} style={{ aspectRatio: `${t.w} / ${t.h}` }} onClick={() => setPreviewVector(t)} tabIndex={-1}>
+                <span className="hero-card-art" dangerouslySetInnerHTML={{ __html: vectorSvg(t.id) }} />
               </button>
             ))}
           </div>
         </section>
-
-        <div className="home-strip">
-          <span className="strip-label">Start with</span>
-          <div className="quick-chips">
-            {['Halloween', 'Coffee', 'Festival', 'Fitness', 'Wedding', 'Real Estate', 'Restaurant', 'Travel', 'Tech', 'Bakery'].map((q) => (
-              <button key={q} className={`quick-chip ${homeQuery === q ? 'on' : ''}`} onClick={() => { setHomeQuery(q); setHomeCount(24); }}>{q}</button>
-            ))}
-            {homeQuery && <button className="quick-chip clear" onClick={() => { setHomeQuery(''); setHomeCount(24); }}><X size={13} /> Clear</button>}
-          </div>
-        </div>
 
         <section className="home-section" id="templates">
           <div className="section-head">
-            <div>
-              <h2>Curated collection</h2>
-              <p>Hand-authored seasonal and occasion designs. Open one to preview it before you edit.</p>
-            </div>
-            <div className="section-tools">
-              <span className="count-chip">{curatedFiltered.length} designs</span>
-              <select value={homeKind} onChange={(e) => { setHomeKind(e.target.value); setHomeCount(24); }} aria-label="Filter by format">
-                <option>All</option>
-                {Object.keys(TEMPLATE_KINDS).map((k) => <option key={k}>{k}</option>)}
-              </select>
-            </div>
+            <h2>Vector templates</h2>
+            <span className="count-chip">{vectors.length}</span>
           </div>
-          {curatedFiltered.length === 0 && <div className="empty-state">No curated designs match “{homeQuery.trim()}”. <button className="link-btn" onClick={() => { setHomeQuery(''); setHomeKind('All'); }}>Reset filters</button></div>}
-          <div className="tpl-grid">
-            {curatedFiltered.map((t) => (
-              <button key={t.index} className="tpl-card" onClick={() => setPreviewSpec(t)}>
-                <TemplatePreview spec={t} fontEpoch={fontEpoch} h={thumbHeight(t)} />
-                <div className="tpl-meta"><b>{t.title}</b><span>{t.industry} · {t.kind}</span></div>
+          <div className="chip-row">
+            {(['All', ...VECTOR_FAMILIES] as const).map((f) => (
+              <button key={f} className={`chip ${vectorFamily === f ? 'on' : ''}`} aria-pressed={vectorFamily === f} onClick={() => { setVectorFamily(f); setVectorCount(24); }}>{f}</button>
+            ))}
+          </div>
+          {vectors.length === 0 && <div className="empty-state">No matches</div>}
+          <div className="vec-grid">
+            {vectors.slice(0, vectorCount).map((t) => (
+              <button key={t.id} className="vec-card" onClick={() => setPreviewVector(t)} aria-label={t.title}>
+                <span className="vec-thumb" style={{ aspectRatio: `${t.w} / ${t.h}` }} dangerouslySetInnerHTML={{ __html: vectorSvg(t.id) }} />
+                <span className="vec-name">{t.title}</span>
               </button>
             ))}
           </div>
+          {vectors.length > vectorCount && (
+            <div className="section-more">
+              <button className="btn ghost" onClick={() => setVectorCount((v) => v + 24)}>Show more</button>
+            </div>
+          )}
         </section>
 
-        <section className="home-section">
+        <section className="home-section" id="icons">
           <div className="section-head">
-            <div>
-              <h2>Made for every brief</h2>
-              <p>Generated from {Object.keys(TEMPLATE_KINDS).length} formats and 171 industries, then finished with real type and colour.</p>
-            </div>
-            <span className="count-chip">{homeTemplates.length} shown</span>
+            <h2>Icons</h2>
+            <span className="count-chip">{ICONS.length}</span>
           </div>
-          {homeTemplates.length === 0 && <div className="empty-state">No generated designs match this search.</div>}
-          <div className="tpl-grid">
-            {homeTemplates.map((t) => (
-              <button key={t.index} className="tpl-card" onClick={() => setPreviewSpec(t)}>
-                <TemplatePreview spec={t} fontEpoch={fontEpoch} h={thumbHeight(t)} />
-                <div className="tpl-meta"><b>{t.title}</b><span>{t.kind} · {t.industry}</span></div>
-              </button>
-            ))}
-          </div>
-          {hasMoreTemplateResults(deferredHomeQuery, homeKind, homeTemplates.length) && (homeCount < HOME_TEMPLATE_CAP
-            ? <InfiniteLoader onLoadMore={() => setHomeCount((c) => Math.min(HOME_TEMPLATE_CAP, c + 24))} />
-            : <div className="section-more"><button className="btn ghost" onClick={() => setHomeCount((c) => c + 24)}>Show more designs</button></div>)}
-        </section>
-
-        <section className="home-section" id="elements">
-          <div className="section-head">
-            <div>
-              <h2>Elements</h2>
-              <p>{(ELEMENT_LIBRARY_SIZE + HOLIDAY_ELEMENTS.length).toLocaleString('en-US')} original vectors — shapes stay editable after you drop them in.</p>
-            </div>
-            <div className="section-tools">
-              <button className="btn ghost" onClick={() => { setTab('elements'); setPanelOpen(true); openBlank(1080, 1080, 'Untitled design'); }}>Browse all <ChevronRight size={15} /></button>
-            </div>
-          </div>
-          <div className="home-elements">
-            {Array.from({ length: 14 }, (_, i) => elementAt(i * 811 + 5)).map((el) => (
-              <button key={el.id} className="asset-tile home-tile" title={el.label} aria-label={el.label} onClick={() => showElementPreview(el)}>
-                <span dangerouslySetInnerHTML={{ __html: el.svg }} />
+          <div className="icon-grid">
+            {ICONS.map((ic) => (
+              <button key={ic.id} className="icon-tile" aria-label={ic.label} title={ic.label} onClick={() => showElementPreview({ id: ic.id, label: ic.label, svg: ic.svg })}>
+                <span dangerouslySetInnerHTML={{ __html: ic.svg }} />
               </button>
             ))}
           </div>
         </section>
 
         <section className="home-section" id="type">
-          <div className="section-head">
-            <div>
-              <h2>Typography</h2>
-              <p>{FONTS.length} families, from editorial serifs to poster display faces. Every family is available in the editor.</p>
-            </div>
-            <div className="section-tools">
-              <button className="btn ghost" onClick={() => { setTab('text'); setPanelOpen(true); openBlank(1080, 1080, 'Type specimen'); }}>Open font library <ChevronRight size={15} /></button>
-            </div>
-          </div>
+          <div className="section-head"><h2>Type</h2></div>
           <div className="home-fonts">
             {['Playfair Display', 'Instrument Serif', 'Bebas Neue', 'Space Grotesk', 'Fraunces', 'Syne', 'Pinyon Script', 'Space Mono', 'Newsreader', 'Unbounded'].map((f) => (
               <button key={f} className="home-font" style={{ fontFamily: `"${f}"` }} onMouseEnter={() => ensureFontLoaded(f)} onClick={() => openBlank(1080, 1080, `${f} specimen`)}>
@@ -1079,57 +1064,44 @@ export default function App() {
           </div>
         </section>
 
-        <section className="feature-band">
-          {[
-            ['Editable vectors', 'Every element arrives as separate SVG paths you can recolour, scale and ungroup.'],
-            ['Print-ready export', 'PNG, JPG, SVG, PDF, EPS, PSD and a project file — at 1× to 3×, measured in real units.'],
-            ['Built to stay fast', 'Indexed libraries, lazy thumbnails and measured text keep the canvas smooth at any size.'],
-          ].map(([title, body], i) => (
-            <div key={title} className="feature">
-              <span className="feature-num">0{i + 1}</span>
-              <h3>{title}</h3>
-              <p>{body}</p>
-            </div>
-          ))}
-        </section>
-
         {projects.length > 0 && (
           <section className="home-section" id="recent">
-            <div className="section-head"><div><h2>Recent</h2><p>Pick up where you left off.</p></div></div>
+            <div className="section-head"><h2>Recent</h2></div>
             <div className="recent-row">
               {projects.slice(0, 8).map((p) => (
                 <div key={p.id} className="recent-card">
                   <button className="recent-open" onClick={() => openProject(p)}>
-                    <b>{p.title}</b><span>{p.pages.length} page{p.pages.length !== 1 ? 's' : ''}</span>
+                    <b>{p.title}</b><span>{p.pages.length}</span>
                   </button>
-                  <button className="icon-btn" title="Delete" aria-label={`Delete ${p.title}`} onClick={() => { deleteProject(p.id); setProjects(listProjects()); }}><Trash2 size={15} /></button>
+                  <button className="icon-btn danger" title="Delete" aria-label={`Delete ${p.title}`} onClick={() => { deleteProject(p.id); setProjects(listProjects()); }}><Trash2 size={15} /></button>
                 </div>
               ))}
             </div>
           </section>
         )}
 
-        <section className="home-section">
-          <details className="library-status">
-            <summary>Library status <span>{holidayAssetChecks.filter((x) => x.technicalStatus === 'pass').length}/{holidayAssetChecks.length} motifs structural · {holidayTemplateChecks.filter((x) => x.technicalStatus === 'pass').length}/{holidayTemplateChecks.length} templates metadata</span></summary>
-            <p>{HOLIDAY_ELEMENTS.length} authored source elements and {HOLIDAY_TEMPLATES.length} curated compositions. All still require visual, originality, cultural-context and licensing review — no commercial-use clearance is asserted.</p>
-          </details>
-        </section>
-
         <footer className="home-footer">
           <div className="home-footer-top">
-            <div className="home-footer-brand">
-              <BrandLock size={26} />
-              <p>Design anything, beautifully. Vector-first, print-ready, and fully editable.</p>
-            </div>
+            <div className="home-footer-brand"><BrandLock size={26} /></div>
             <div className="home-footer-links">
-              <div><b>Create</b><a href="#templates" onClick={(e) => { e.preventDefault(); jumpTo('templates'); }}>Templates</a><a href="#elements" onClick={(e) => { e.preventDefault(); jumpTo('elements'); }}>Elements</a><a href="#type" onClick={(e) => { e.preventDefault(); jumpTo('type'); }}>Typography</a></div>
-              <div><b>Start</b><button onClick={() => openBlank(800, 1100, 'Poster')}>Poster</button><button onClick={() => openBlank(1080, 1080, 'Social post')}>Social post</button><button onClick={() => openBlank(1080, 1350, 'Story')}>Story</button></div>
+              <div>
+                <b>Browse</b>
+                <a href="#templates" onClick={(e) => { e.preventDefault(); jumpTo('templates'); }}>Templates</a>
+                <a href="#icons" onClick={(e) => { e.preventDefault(); jumpTo('icons'); }}>Icons</a>
+                <a href="#type" onClick={(e) => { e.preventDefault(); jumpTo('type'); }}>Type</a>
+              </div>
+              <div>
+                <b>Create</b>
+                <button onClick={() => openBlank(1080, 1080, 'Square')}>Square</button>
+                <button onClick={() => openBlank(1080, 1350, 'Portrait')}>Portrait</button>
+                <button onClick={() => openBlank(1920, 1080, 'Wide')}>Wide</button>
+              </div>
             </div>
           </div>
-          <div className="home-footer-bottom"><span>© {new Date().getFullYear()} Vekly</span><span>Every asset is original. Review before commercial use.</span></div>
+          <div className="home-footer-bottom"><span>© {new Date().getFullYear()} Vekly</span><span>Editable vectors</span></div>
         </footer>
 
+        {vectorPreviewDialog}
         {templatePreviewDialog}
         {elementPreviewDialog}
         {toast && <div className="toast">{toast}</div>}
@@ -1138,6 +1110,9 @@ export default function App() {
   }
 
   /* ================= EDITOR ================= */
+  const panelTerm = deferredPanelQuery.trim().toLowerCase();
+  const panelVectors = VECTOR_TEMPLATES.filter((t) => (vectorFamily === 'All' || t.family === vectorFamily)
+    && (!panelTerm || `${t.title} ${t.family}`.toLowerCase().includes(panelTerm)));
   const rail: { id: Tab; label: string; icon: any }[] = [
     { id: 'templates', label: 'Templates', icon: Shapes },
     { id: 'elements', label: 'Elements', icon: Star },
@@ -1178,10 +1153,10 @@ export default function App() {
               <div className="export-scale">Size
                 <select value={rasterScale} onChange={(e) => setRasterScale(+e.target.value)}><option value={1}>1×</option><option value={2}>2×</option><option value={3}>3×</option></select>
               </div>
-              {([['png', 'PNG'], ['jpg', 'JPG'], ['svg', 'SVG'], ['pdf', 'PDF'], ['ai', 'AI-compatible PDF'], ['eps', 'EPS'], ['psd', 'PSD'], ['json', 'Project file']] as const).map(([k, label]) => (
+              {([['png', 'PNG'], ['jpg', 'JPG'], ['svg', 'SVG'], ['pdf', 'PDF'], ['ai', 'AI PDF'], ['eps', 'EPS'], ['psd', 'PSD'], ['json', 'Project file']] as const).map(([k, label]) => (
                 <button key={k} onClick={() => void doExport(k)}>{label}</button>
               ))}
-              <p className="export-note">AI export is a vector PDF payload with an .ai extension, not a native Illustrator document. EPS is rejected when unsupported objects would be lost.</p>
+              <p className="export-note">AI opens in Illustrator. EPS skips unsupported objects.</p>
             </div>
           )}
         </div>
@@ -1206,34 +1181,50 @@ export default function App() {
           <button className="panel-close" onClick={() => setPanelOpen(false)} aria-label="Close panel"><X size={18} /></button>
           {tab === 'templates' && (
             <div className="panel-body">
-              <h3>Templates</h3><p>Select a template to preview it before using it.</p>
-              <div className="search-box"><Search size={16} /><input value={panelQuery} onChange={(e) => { setPanelQuery(e.target.value); setPanelCount(24); }} placeholder="Search templates" /></div>
-              <select value={panelKind} onChange={(e) => { setPanelKind(e.target.value); setPanelCount(24); }}>
-                <option>All</option>{Object.keys(TEMPLATE_KINDS).map((k) => <option key={k}>{k}</option>)}
-              </select>
-              <h4 className="panel-sub">Holiday collection</h4>
-              <div className="mini-tpl-grid">{curatedTemplates.filter((t) => (panelKind === 'All' || panelKind === t.kind) && queryMatches(deferredPanelQuery, t.title, t.industry, t.subtitle, t.cta, t.kind, t.motifId)).map((t) => <button key={t.index} className="mini-tpl" onClick={() => setPreviewSpec(t)}><TemplatePreview spec={t} h={124} /><span>{t.title}</span></button>)}</div>
-              <h4 className="panel-sub">More templates</h4>
-              <div className="mini-tpl-grid">
-                {panelTemplates.map((t) => (
-                  <button key={t.index} className="mini-tpl" onClick={() => setPreviewSpec(t)}>
-                    <TemplatePreview spec={t} h={124} /><span>{t.title}</span>
+              <div className="panel-head"><h3>Templates</h3><span className="panel-count">{VECTOR_TEMPLATES.length}</span></div>
+              <div className="search-box"><input value={panelQuery} onChange={(e) => setPanelQuery(e.target.value)} placeholder="Search templates" /></div>
+              <div className="chip-row">
+                {(['All', ...VECTOR_FAMILIES] as const).map((f) => (
+                  <button key={f} className={`chip ${vectorFamily === f ? 'on' : ''}`} aria-pressed={vectorFamily === f} onClick={() => setVectorFamily(f)}>{f}</button>
+                ))}
+              </div>
+              <div className="mini-vec-grid">
+                {panelVectors.slice(0, 24).map((t) => (
+                  <button key={t.id} className="mini-vec" title={t.title} aria-label={t.title} onClick={() => setPreviewVector(t)}>
+                    <span style={{ aspectRatio: `${t.w} / ${t.h}` }} dangerouslySetInnerHTML={{ __html: vectorSvg(t.id) }} />
                   </button>
                 ))}
               </div>
-              {panelTemplates.length === 0 && <div className="panel-empty">No matching templates in the current search index.</div>}
-              {hasMoreTemplateResults(deferredPanelQuery, panelKind, panelTemplates.length) && (panelCount < PANEL_TEMPLATE_CAP
-                ? <InfiniteLoader onLoadMore={() => setPanelCount((c) => Math.min(PANEL_TEMPLATE_CAP, c + 24))} />
-                : <button className="btn ghost wide load-more-btn" onClick={() => setPanelCount((c) => c + 24)}>Show more</button>)}
+              <h4 className="panel-sub">Occasions</h4>
+              <div className="mini-tpl-grid">
+                {curatedTemplates.filter((t) => (panelKind === 'All' || t.kind === panelKind) && queryMatches(deferredPanelQuery, t.title, t.industry, t.subtitle, t.cta, t.kind, t.motifId)).slice(0, 12).map((t) => (
+                  <button key={t.index} className="mini-tpl" onClick={() => setPreviewSpec(t)}>
+                    <TemplatePreview spec={t} h={104} /><span>{t.title}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {tab === 'elements' && (
             <div className="panel-body">
               <div className="panel-head">
                 <h3>Elements</h3>
-                <span className="panel-count">{(ELEMENT_LIBRARY_SIZE + HOLIDAY_ELEMENTS.length).toLocaleString('en-US')}</span>
+                <span className="panel-count">{ICONS.length}</span>
               </div>
-              <div className="search-box"><Search size={16} /><input value={catQuery} onChange={(e) => { setCatQuery(e.target.value); setSearchCount(36); }} placeholder="Search elements" /></div>
+              <div className="search-box"><input value={catQuery} onChange={(e) => { setCatQuery(e.target.value); setSearchCount(36); }} placeholder="Search elements" /></div>
+              <div className="chip-row">
+                {['All', ...ICON_GROUPS].map((g) => (
+                  <button key={g} className={`chip ${iconGroup === g ? 'on' : ''}`} aria-pressed={iconGroup === g} onClick={() => setIconGroup(g)}>{g}</button>
+                ))}
+              </div>
+              <div className="asset-grid">
+                {ICONS.filter((ic) => iconGroup === 'All' || ic.group === iconGroup).map((ic) => (
+                  <button key={ic.id} className="asset-tile" title={ic.label} aria-label={ic.label} onClick={() => showElementPreview(ic)}>
+                    <span dangerouslySetInnerHTML={{ __html: ic.svg }} />
+                  </button>
+                ))}
+              </div>
+              <h4 className="panel-sub">Shapes</h4>
               <div className="shape-row">
                 {[{ n: 'Rectangle', I: Square }, { n: 'Circle', I: CircleIcon }, { n: 'Triangle', I: TriangleIcon }, { n: 'Star', I: Star }, { n: 'Line', I: Minus }, { n: 'Ellipse', I: CircleIcon }].map(({ n, I }) => (
                   <button key={n} className="shape-btn" title={n} aria-label={n} onClick={() => addShape(n)}>{n === 'Line' ? <svg width="16" height="16" viewBox="0 0 16 16"><line x1="3" y1="13" x2="13" y2="3" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg> : <I size={16} />}</button>
@@ -1241,8 +1232,8 @@ export default function App() {
               </div>
               {elementResults ? (
                 <>
-                  <h4 className="panel-sub">Results <span className="panel-count">{elementResults.length >= ELEMENT_SEARCH_CAP ? `${ELEMENT_SEARCH_CAP}+` : elementResults.length}</span></h4>
-                  {elementResults.length === 0 && <div className="panel-empty">No elements match your search</div>}
+                  <h4 className="panel-sub">Results</h4>
+                  {elementResults.length === 0 && <div className="panel-empty">No matches</div>}
                   <div className="asset-grid">
                     {elementResults.slice(0, searchCount).map((r) => (
                       <button key={r.id} className="asset-tile" title={r.label} aria-label={r.label} onClick={() => showElementPreview(r)}>
@@ -1254,9 +1245,10 @@ export default function App() {
                 </>
               ) : (
                 <>
+                  <h4 className="panel-sub">Library</h4>
                   <div className="chip-row">
                     <button className={`chip ${libFamily === 'all' ? 'on' : ''}`} onClick={() => { setLibFamily('all'); setLibOffset(0); }}>All</button>
-                    <button className={`chip ${libFamily === 'motifs' ? 'on' : ''}`} onClick={() => { setLibFamily('motifs'); setLibOffset(0); }}>Holiday motifs</button>
+                    <button className={`chip ${libFamily === 'motifs' ? 'on' : ''}`} onClick={() => { setLibFamily('motifs'); setLibOffset(0); }}>Seasonal</button>
                     {LIBRARY_FAMILIES.map((f) => (
                       <button key={f.id} className={`chip ${libFamily === f.id ? 'on' : ''}`} aria-pressed={libFamily === f.id} onClick={() => { setLibFamily(f.id); setLibOffset(0); }}>{f.label}</button>
                     ))}
@@ -1272,12 +1264,13 @@ export default function App() {
                   </div>
                   {canLoadMoreElements && <InfiniteLoader onLoadMore={() => setLibOffset((o) => o + 36)} />}
                   {!canLoadMoreElements && shownElements >= ELEMENT_RENDER_CAP && (
-                    <p className="panel-note">Showing the first {ELEMENT_RENDER_CAP.toLocaleString('en-US')} of {familyTotal.toLocaleString('en-US')} — search or pick a family to reach the rest.</p>
+                    <p className="panel-note">{ELEMENT_RENDER_CAP.toLocaleString('en-US')} of {familyTotal.toLocaleString('en-US')}</p>
                   )}
                 </>
               )}
             </div>
           )}
+
           {tab === 'text' && (
             <div className="panel-body">
               <div className="panel-head">
@@ -1290,7 +1283,7 @@ export default function App() {
                 <button className="text-preset" title="Add body text" onClick={() => addText(presetText, { size: 22 })}><span style={{ fontSize: 14 }}>Aa</span></button>
               </div>
               <button className="btn primary wide" onClick={() => addText(presetText, {})}><Type size={15} /> Add text box</button>
-              <div className="search-box"><Search size={15} /><input value={fontQuery} onChange={(e) => setFontQuery(e.target.value)} placeholder="Search fonts" /></div>
+              <div className="search-box"><input value={fontQuery} onChange={(e) => setFontQuery(e.target.value)} placeholder="Search fonts" /></div>
               <div className="chip-row">
                 {(['All', ...FONT_CATEGORIES] as const).map((cat) => (
                   <button key={cat} className={`chip ${fontCat === cat ? 'on' : ''}`} aria-pressed={fontCat === cat} onClick={() => { setFontCat(cat); setFontLimit(40); ensureFontGroupLoaded(cat); }}>{cat}</button>
