@@ -193,6 +193,8 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
   const [ctxMore, setCtxMore] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const [repeatOpen, setRepeatOpen] = useState(false);
   const [repeatCols, setRepeatCols] = useState(2);
   const [repeatRows, setRepeatRows] = useState(1);
@@ -359,6 +361,12 @@ export default function App() {
 
   /* ---------------- object helpers ---------------- */
   function tag(obj: any, name: string, vxType = '') { obj.set({ name, vxType }); return obj; }
+  function startRename(o: any, key: string) { setRenaming(key); setRenameDraft(o.name || ''); }
+  function commitRename(o: any) {
+    const next = renameDraft.trim();
+    if (next && next !== o.name) { o.set({ name: next }); scheduleHistory(); bump(); }
+    setRenaming(null);
+  }
   function finishAdd(obj: any) { const cv = c(); cv.add(obj); cv.setActiveObject(obj); cv.requestRenderAll(); bump(); return obj; }
 
   /**
@@ -891,6 +899,21 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !inField) void copyActive();
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && !inField) void pasteClipboard();
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g' && !inField) { e.preventDefault(); if (e.shiftKey) ungroupActive(); else groupActive(); }
+      const nudge: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      if (nudge[e.key] && !inField && !editingText && !e.ctrlKey && !e.metaKey) {
+        const act = active();
+        if (act) {
+          e.preventDefault();
+          const [dx, dy] = nudge[e.key];
+          const step = e.shiftKey ? 10 : 1;
+          const targets: any[] = act.type === 'activeselection' ? (act as any).getObjects() : [act];
+          targets.forEach((o) => { o.set({ left: (o.left || 0) + dx * step, top: (o.top || 0) + dy * step }); o.setCoords(); });
+          if (act.type === 'activeselection') (act as any).setCoords();
+          c().requestRenderAll();
+          scheduleHistory();
+          bump();
+        }
+      }
       if (e.key === 'Escape') toggleDraw(false);
     };
     window.addEventListener('keydown', onKey);
@@ -990,7 +1013,7 @@ export default function App() {
     try {
       await withSelectionOnly(async () => {
         if (kind === 'png') exportRaster(cv, title, 'png', scale);
-        else if (kind === 'jpg') exportRaster(cv, title, 'jpeg', scale);
+        else if (kind === 'jpg') exportRaster(cv, title, 'jpeg', scale, pageBg);
         else if (kind === 'svg') exportSVG(cv, title, scale);
         else if (kind === 'pdf') await exportPDF(cv, title, scale);
         else if (kind === 'ai') await exportAI(cv, title, scale);
@@ -1823,12 +1846,27 @@ export default function App() {
                 <button className="btn ghost sm" onClick={groupActive}><Boxes size={13} /> Group</button>
                 <button className="btn ghost sm" onClick={ungroupActive}><Ungroup size={13} /> Ungroup</button>
               </div>
-              <p className="hint">Shift-click rows to select several objects.</p>
+              <p className="hint">Shift-click rows to select several objects. Double-click a name to rename it.</p>
               <div className="layers-list">
                 {stageObjects.map((o: any, i: number) => (
                   <div key={o.__uid || i}>
                   <div className={`layer-row ${(act && act === o) ? 'on' : ''}`}>
-                    <button className="layer-name" title={o.name || o.type} onClick={(event) => {
+                    {renaming === (o.__uid || String(i)) ? (
+                      <input
+                        className="layer-rename"
+                        autoFocus
+                        value={renameDraft}
+                        aria-label="Layer name"
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onBlur={() => commitRename(o)}
+                        onKeyDown={(e) => {
+                          e.stopPropagation();
+                          if (e.key === 'Enter') { e.preventDefault(); commitRename(o); }
+                          else if (e.key === 'Escape') { e.preventDefault(); setRenaming(null); }
+                        }}
+                      />
+                    ) : (
+                    <button className="layer-name" title={`${o.name || o.type} (double-click to rename)`} onDoubleClick={(event) => { event.preventDefault(); startRename(o, o.__uid || String(i)); }} onClick={(event) => {
                       const cv = c(); if (!cv) return;
                       if (event.shiftKey) {
                         const current = cv.getActiveObject() as any;
@@ -1840,6 +1878,7 @@ export default function App() {
                       {o.type === 'textbox' || o.type === 'text' ? <Type size={14} /> : o.type === 'image' ? <ImageIcon size={14} /> : o.type === 'group' ? <Boxes size={14} /> : <Shapes size={14} />}
                       <span>{o.name || o.type}</span>
                     </button>
+                    )}
                     <button className="icon-btn tiny" title="Bring forward" onClick={() => { c().bringObjectForward(o); c().requestRenderAll(); scheduleHistory(); bump(); }}><ArrowUp size={13} /></button>
                     <button className="icon-btn tiny" title="Send backward" onClick={() => { c().sendObjectBackward(o); c().requestRenderAll(); scheduleHistory(); bump(); }}><ArrowDown size={13} /></button>
                     <button className="icon-btn tiny" title="Show/hide" onClick={() => { o.visible = o.visible === false; c().requestRenderAll(); scheduleHistory(); bump(); }}>{o.visible === false ? <EyeOff size={13} /> : <Eye size={13} />}</button>

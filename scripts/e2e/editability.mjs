@@ -399,6 +399,53 @@ try {
   }
 } catch (error) { errors.push('saved selection: ' + error); }
 
+// 7h. Arrow keys nudge the selection, and layer names are editable.
+try {
+  click(qa('.rail-btn').find((b) => b.textContent.includes('Layers')));
+  await wait(300);
+  const row = qa('.layer-row')[0];
+  click(row.querySelector('.layer-name'));
+  await wait(250);
+  const target = cv.getActiveObject();
+  const before = { left: Math.round(target.left), top: Math.round(target.top) };
+  window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  await wait(150);
+  out.nudgeRight = Math.round(target.left) - before.left;
+  window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true }));
+  await wait(150);
+  out.nudgeShiftDown = Math.round(target.top) - before.top;
+  const nameButton = qa('.layer-row .layer-name')[0];
+  nameButton.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));
+  await wait(250);
+  const renameInput = q('.layer-rename');
+  out.renameOpen = !!renameInput;
+  if (renameInput) {
+    const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setValue.call(renameInput, 'Renamed rule');
+    renameInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+    renameInput.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await wait(300);
+    out.renamed = target.name === 'Renamed rule';
+    out.renamedRow = qa('.layer-row .layer-name span').some((n) => n.textContent === 'Renamed rule');
+    out.renameClosed = !q('.layer-rename');
+  }
+} catch (error) { errors.push('nudge and rename: ' + error); }
+
+// 7i. JPEG export composites onto the page colour and restores the canvas.
+// jsdom cannot navigate to a download, so the anchor click is swallowed here.
+const realAnchorClick = window.HTMLAnchorElement.prototype.click;
+window.HTMLAnchorElement.prototype.click = function () {};
+try {
+  const beforeBg = cv.backgroundColor;
+  click(q('.export-wrap > button'));
+  await wait(200);
+  click(qa('.export-menu > button').find((b) => b.textContent.trim() === 'JPG'));
+  await wait(400);
+  out.jpgBackgroundRestored = cv.backgroundColor === beforeBg;
+  out.jpgExported = !q('.export-menu');
+} catch (error) { errors.push('jpeg export: ' + error); }
+window.HTMLAnchorElement.prototype.click = realAnchorClick;
+
 // 8. Export keeps the objects apart: SVG has many elements, EPS is transform aware.
 let svgText = '';
 try { svgText = cv.toSVG(); } catch (e) { out.svgError = String(e); }

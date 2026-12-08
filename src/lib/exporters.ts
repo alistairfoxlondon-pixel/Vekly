@@ -12,10 +12,22 @@ function saveBlob(name: string, blob: Blob) {
 }
 const slug = (s: string) => (s || 'vekly-design').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'vekly-design';
 
-export function exportRaster(canvas: AnyCanvas, title: string, format: 'png' | 'jpeg', multiplier = 2) {
-  const url = canvas.toDataURL({ format, multiplier, quality: 0.92 });
+/**
+ * Raster export. PNG keeps whatever transparency the page has; JPEG cannot, so
+ * it is composited onto the page colour instead of the black Fabric would
+ * otherwise use for empty pixels (which is what a selection-only JPEG is).
+ */
+export function exportRaster(canvas: AnyCanvas, title: string, format: 'png' | 'jpeg', multiplier = 2, background = '#ffffff') {
+  const previous = canvas.backgroundColor;
+  if (format === 'jpeg') canvas.set?.({ backgroundColor: background });
+  let url: string;
+  try {
+    url = canvas.toDataURL({ format, multiplier, quality: 0.92 });
+  } finally {
+    if (format === 'jpeg' && previous !== undefined) canvas.set?.({ backgroundColor: previous });
+  }
   const a = document.createElement('a');
-  a.href = url; a.download = `${slug(title)}.${format === 'jpeg' ? 'jpg' : 'png'}`; a.click();
+  a.href = url!; a.download = `${slug(title)}.${format === 'jpeg' ? 'jpg' : 'png'}`; a.click();
 }
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
