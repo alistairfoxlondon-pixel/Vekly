@@ -6,6 +6,8 @@
  * icon is a small set of primitives: no traced artwork, no outline noise.
  */
 
+import { EXTRA_DEFS } from './iconExtra';
+
 export interface IconAsset {
   id: string;
   label: string;
@@ -130,7 +132,7 @@ const DEFS: Def[] = [
   ['cloudrain', 'Weather', `${p('M7.4 15a4 4 0 0 1-.4-8 5.2 5.2 0 0 1 10-1 3.6 3.6 0 0 1 .6 9z')}${l(8.4, 17.4, 7.6, 19.6)}${l(12.4, 17.4, 11.6, 19.6)}${l(16.4, 17.4, 15.6, 19.6)}`],
 ];
 
-export const ICONS: IconAsset[] = DEFS.map(([id, group, body]) => ({
+export const ICONS: IconAsset[] = [...DEFS, ...EXTRA_DEFS].map(([id, group, body]) => ({
   id: `icon-${id}`,
   label: id.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (ch) => ch.toUpperCase()),
   group,

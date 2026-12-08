@@ -745,7 +745,7 @@ export function vectorSvg(id: string): string {
   const recipe = RECIPES.find((r) => r.id === id);
   if (!recipe) return '';
   const svg = recipe.render();
-  if (cache.size > 400) cache.delete(cache.keys().next().value as string);
+  if (cache.size > 800) cache.delete(cache.keys().next().value as string);
   cache.set(id, svg);
   return svg;
 }
