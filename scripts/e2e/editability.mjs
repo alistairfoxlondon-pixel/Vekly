@@ -366,6 +366,11 @@ try {
       return Math.abs(g1 - g2) < 1.5 && g1 > 0;
     })();
     out.repeatClosed = !q('.repeat-flyout');
+    click(q('.repeat-wrap > .icon-btn'));
+    await wait(250);
+    doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await wait(200);
+    out.repeatEscape = !q('.repeat-flyout');
     cv.discardActiveObject();
     cv.requestRenderAll();
   }

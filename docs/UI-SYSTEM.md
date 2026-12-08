@@ -88,15 +88,17 @@ The second pack fills in studio controls, document actions and shopkeeping.
 
 Objects, not pictures. The layers panel lists every shape on the page with a
 readable name, supports shift-click multi-select, Group and Ungroup, and shows a
-group's children indented beneath it. Double-clicking a name edits it, so a rule
-can be called what it is before it reaches an exported layer. Arrow keys nudge
-the selection by one pixel and Shift with an arrow nudges by ten. More options
-carries a geometry row (X, Y, W, H) in page units and an angle field with quarter
-turn buttons for the corner workflow; groups, type and images resize
-proportionally so a drawn mark never distorts, while plain shapes scale freely. Grouped objects stay enterable, so a
-grouping never hides the pieces inside it. The properties panel edits the
-selection in place: fill, stroke, weight, opacity, corner radius, typography and
-arrangement.
+group's children indented beneath it, so a grouping never hides the pieces
+inside it; ungroup when a part needs its own edit. Double-clicking a name edits
+it, so a rule can be called what it is before it reaches an exported layer.
+Arrow keys nudge the selection by one pixel and Shift with an arrow nudges by
+ten.
+
+More options carries a geometry row (X, Y, W, H) in page units and an angle
+field with quarter turn buttons for the corner workflow; groups, type and images
+resize proportionally so a drawn mark never distorts, while plain shapes scale
+freely. The properties panel edits the selection in place: fill, stroke, weight,
+opacity, corner radius, typography and arrangement.
 
 Selecting two or more objects adds an arrangement bar: align left, centre, right,
 top, middle or bottom, plus distribute horizontally or vertically. Alignment uses

@@ -1260,17 +1260,18 @@ export default function App() {
 
   // Popovers should close on an outside press or Escape, like every other menu.
   useEffect(() => {
-    if (!exportOpen && !ctxMore) return;
+    if (!exportOpen && !ctxMore && !repeatOpen) return;
+    const closeAll = () => { setExportOpen(false); setCtxMore(false); setRepeatOpen(false); };
     const onDown = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
       if (target?.closest('.export-wrap') || target?.closest('.ctx-more-wrap')) return;
-      setExportOpen(false); setCtxMore(false);
+      closeAll();
     };
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { setExportOpen(false); setCtxMore(false); } };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') closeAll(); };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [exportOpen, ctxMore]);
+  }, [exportOpen, ctxMore, repeatOpen]);
 
   const templatePreviewDialog = previewSpec && <div className="preview-overlay" onClick={() => setPreviewSpec(null)}>
     <div className="preview-dialog" ref={previewDialogRef} role="dialog" aria-modal="true" aria-label={`Preview of ${previewSpec.title}`} onClick={(e) => e.stopPropagation()}>
@@ -1914,7 +1915,7 @@ export default function App() {
                   {o.type === 'group' && (
                     <div className="layer-children">
                       {(o._objects || []).map((child: any, ci: number) => (
-                        <button key={child.__uid || ci} className="layer-child" title={child.name || child.type} onClick={() => { const cv = c(); if (!cv) return; cv.setActiveObject(o as any); bump(); }}>
+                        <button key={child.__uid || ci} className="layer-child" title={`${child.name || child.type} (part of ${o.name || 'group'})`} onClick={() => { const cv = c(); if (!cv) return; cv.setActiveObject(o as any); bump(); }}>
                           <span>{child.name || child.type}</span>
                         </button>
                       ))}
