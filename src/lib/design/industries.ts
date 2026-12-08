@@ -67,6 +67,14 @@ const BUCKETS: { tokens: string[]; motifs: string[] }[] = [
   { tokens: ['escape room', 'puzzle room', 'mystery room'], motifs: ['lock', 'key', 'eye', 'gear', 'target'] },
   { tokens: ['automotive', 'auto shop', 'car wash', 'tyre', 'tire'], motifs: ['truck', 'wrench', 'gear', 'trafficcone', 'truck'] },
   { tokens: ['gift shop', 'souvenir', 'giftware'], motifs: ['gift', 'teddybear', 'balloon', 'cupcake', 'flower'] },
+  { tokens: ['eid', 'ramadan', 'iftar', 'suhoor'], motifs: ['moon', 'star', 'lantern', 'candle', 'teacup'] },
+  { tokens: ['holi', 'colour festival', 'color festival'], motifs: ['drop', 'sun', 'flower', 'spark', 'star'] },
+  { tokens: ['day of the dead', 'dia de muertos', 'muertos'], motifs: ['skull', 'candle', 'flower', 'moon', 'star'] },
+  { tokens: ['oktoberfest', 'beer festival', 'biergarten'], motifs: ['beermug', 'pretzel', 'accordion', 'drum', 'wheat'] },
+  { tokens: ['thanksgiving', 'harvest festival', 'harvest supper'], motifs: ['pumpkin', 'bread', 'wheat', 'cherries', 'leaf'] },
+  { tokens: ['pride', 'lgbtq', 'queer'], motifs: ['heart', 'star', 'balloon', 'spark', 'sun'] },
+  { tokens: ['lunar new year', 'chinese new year', 'spring festival'], motifs: ['lantern', 'firework', 'bell', 'star', 'flower'] },
+  { tokens: ['autumn market', 'fall market', 'apple market'], motifs: ['leaf', 'pumpkin', 'wheat', 'cherries', 'bread'] },
 ];
 
 /** Filter out ids that the catalog does not expose, so affinity lists never reference dead motifs. */
