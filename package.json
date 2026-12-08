@@ -1,0 +1,36 @@
+{
+  "name": "vekly",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview --port 4173 --host 127.0.0.1",
+    "tauri": "tauri",
+    "tauri:icon": "tauri icon src-tauri/icons/app-icon.png",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "npm run tauri:icon && tauri build"
+  },
+  "dependencies": {
+    "@imgly/background-removal": "^1.7.0",
+    "@upscalerjs/esrgan-medium": "^1.0.0",
+    "ag-psd": "^34.2.4",
+    "fabric": "^6.9.1",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^1.88.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "svg2pdf.js": "^2.9.0",
+    "upscaler": "^1.0.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
+  }
+}
