@@ -15,6 +15,7 @@ export type VectorFamily =
   | 'Labels'
   | 'Ribbons'
   | 'Awards'
+  | 'Badges'
   | 'Ornaments'
   | 'Sheets'
   | 'Alphabet';
