@@ -794,6 +794,15 @@ export default function App() {
   }, [tick, view]);
 
   function openTemplate(spec: TemplateSpec) { pendingRef.current = { kind: 'template', spec }; setView('editor'); if (canvasRef.current) window.setTimeout(() => void applyPending(), 30); }
+  function downloadVector(t: VectorTemplate) {
+    const blob = new Blob([vectorSvg(t.id)], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${t.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.svg`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   function openVector(t: VectorTemplate) {
     pendingVectorRef.current = t;
     pendingRef.current = { kind: 'blank', w: t.w, h: t.h, label: t.title };
@@ -934,6 +943,7 @@ export default function App() {
           <span>{previewVector.family} · {previewVector.w} × {previewVector.h}</span>
         </div>
         <div className="vector-dialog-actions">
+          <button className="btn ghost" onClick={() => downloadVector(previewVector)}>SVG</button>
           <button className="btn ghost" onClick={() => setPreviewVector(null)}>Close</button>
           <button className="btn primary" onClick={() => { const t = previewVector; setPreviewVector(null); if (view === 'home') openVector(t); else void addSvgString(vectorSvg(t.id), Math.min(designRef.current.w, designRef.current.h) * 0.9, designRef.current.w / 2, designRef.current.h / 2, t.title).then((o) => { if (o) pushHistory(); }); }}>Use</button>
         </div>
