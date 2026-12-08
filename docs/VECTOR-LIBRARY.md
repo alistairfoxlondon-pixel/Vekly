@@ -1,6 +1,6 @@
 # Vector library
 
-732 pieces across eleven families, all generated from code. Nothing is traced,
+796 pieces across twelve families, all generated from code. Nothing is traced,
 sampled or imported: every asset is a deterministic SVG built from geometry and
 type, which is why the same file renders identically in a library card, a hero
 collage, the preview dialog and the editor after it is placed.
@@ -17,6 +17,7 @@ collage, the preview dialog and the editor after it is placed.
 | Ribbons | 32 | folded banner, scroll, bunting, rosette |
 | Awards | 32 | rosette, medal, crest, certificate seal |
 | Badges | 40 | shield, hexagon, arch, pennant and ticket with editable type |
+| Arrows | 64 | block, chevron, curved, circle, split, double, tail and lozenge arrows |
 | Alphabet | 52 | A to Z lettermark badges in a ring style and a tile style |
 
 ## Inks
@@ -48,6 +49,7 @@ different families still looks art directed.
 | `src/lib/vector/marks.ts` | abstract monogram marks |
 | `src/lib/vector/badges.ts` | badge pack |
 | `src/lib/vector/borders.ts` | second page border pack |
+| `src/lib/vector/arrows.ts` | arrow set |
 | `src/lib/iconSet.ts` + `src/lib/iconExtra.ts` | 107 stroke icons on a 24 unit grid |
 
 Each pack exports an array of `VectorRecipe`:
@@ -96,7 +98,7 @@ whole library, so reopening a family never re-renders it.
 npm run test:library
 ```
 
-Parses all 732 assets as SVG, then asserts: unique ids and titles, every family
+Parses all 796 assets as SVG, then asserts: unique ids and titles, every family
 populated, no dashes in titles or icon labels, a `viewBox` on every asset, no
 `script`, `foreignObject` or inline handler, and synonym coverage for search.
 It also keeps the authored element and template suites green.

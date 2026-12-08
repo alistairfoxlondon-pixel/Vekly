@@ -8,6 +8,7 @@ import { EXTRA_MOTIFS } from './vector/motifs';
 import { BADGE_RECIPES } from './vector/badges';
 import { BORDER_RECIPES } from './vector/borders';
 import { EXTRA_MARKS } from './vector/marks';
+import { ARROW_RECIPES } from './vector/arrows';
 /**
  * Vector asset library.
  *
@@ -726,9 +727,9 @@ const AWARD_LABELS = { rosette: 'Rosette Award', medal: 'Gold Medal', crest: 'Cr
   });
 });
 
-RECIPES.push(...ORNAMENT_RECIPES, ...PATTERN_RECIPES, ...LETTER_RECIPES, ...BADGE_RECIPES, ...BORDER_RECIPES);
+RECIPES.push(...ORNAMENT_RECIPES, ...PATTERN_RECIPES, ...LETTER_RECIPES, ...BADGE_RECIPES, ...BORDER_RECIPES, ...ARROW_RECIPES);
 
-const FAMILY_ORDER: VectorFamily[] = ['Emblems', 'Monograms', 'Seals', 'Ornaments', 'Patterns', 'Frames', 'Labels', 'Ribbons', 'Awards', 'Badges', 'Alphabet'];
+const FAMILY_ORDER: VectorFamily[] = ['Emblems', 'Monograms', 'Seals', 'Ornaments', 'Patterns', 'Frames', 'Labels', 'Ribbons', 'Awards', 'Badges', 'Arrows', 'Alphabet'];
 const PALETTE_ORDER = PALETTES.map((p) => p.name.toLowerCase());
 
 const paletteRank = (id: string) => {

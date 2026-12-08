@@ -16,6 +16,7 @@ export type VectorFamily =
   | 'Ribbons'
   | 'Awards'
   | 'Badges'
+  | 'Arrows'
   | 'Ornaments'
   | 'Alphabet';
 
@@ -54,6 +55,7 @@ export const FAMILY_KEYWORDS: Record<VectorFamily, string> = {
   Ribbons: 'ribbon banner flag bunting badge sash',
   Awards: 'award medal trophy rosette prize winner',
   Badges: 'badge shield crest patch logo emblem stamp',
+  Arrows: 'arrow direction pointer navigation sign chevron callout',
   Alphabet: 'letter alphabet monogram initial logo lettermark type',
 };
 
