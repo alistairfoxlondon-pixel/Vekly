@@ -13,13 +13,15 @@ export type VectorFamily =
   | 'Patterns'
   | 'Frames'
   | 'Corners'
+  | 'Dividers'
   | 'Labels'
   | 'Ribbons'
   | 'Awards'
   | 'Badges'
   | 'Arrows'
   | 'Ornaments'
-  | 'Alphabet';
+  | 'Alphabet'
+  | 'Numerals';
 
 export interface VectorTemplate {
   id: string;
@@ -47,6 +49,7 @@ export interface VectorRecipe {
  */
 export const FAMILY_KEYWORDS: Record<VectorFamily, string> = {
   Corners: 'corner ornament page border flourish laurel bracket deco frame edge',
+  Dividers: 'divider separator section break rule fleuron sprig menu line',
   Emblems: 'badge logo crest stamp insignia vintage circular seal mark brand',
   Monograms: 'monogram initials letter mark logo emblem lettermark',
   Seals: 'seal stamp certificate certified approval award',
@@ -59,6 +62,7 @@ export const FAMILY_KEYWORDS: Record<VectorFamily, string> = {
   Badges: 'badge shield crest patch logo emblem stamp',
   Arrows: 'arrow direction pointer navigation sign chevron callout',
   Alphabet: 'letter alphabet monogram initial logo lettermark type',
+  Numerals: 'number digit year date count badge mark logo',
 };
 
 /* ------------------------------------------------------------------ palette */

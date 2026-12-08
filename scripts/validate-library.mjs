@@ -111,6 +111,25 @@ try {
     const border = nodes.parseVectorSvg(vectorSvg(asset.id), { omitBackground: true });
     assert.ok(border.leaves.length < parsed.leaves.length, `${asset.id} can drop its card backdrop`);
   }
+  const dividers = VECTOR_TEMPLATES.filter((x) => x.family === 'Dividers');
+  assert.equal(dividers.length, 64, 'divider family is complete');
+  for (const asset of dividers.slice(0, 8)) {
+    const parsed = nodes.parseVectorSvg(vectorSvg(asset.id));
+    assert.ok(parsed.leaves.length >= 4, `${asset.id} must decompose into rules and marks`);
+    assert.ok(parsed.leaves.every((leaf) => leaf.kind !== 'text'), `${asset.id} carries no type`);
+    assert.equal(asset.w, 1200, 'dividers keep their wide canvas');
+  }
+
+  const numerals = VECTOR_TEMPLATES.filter((x) => x.family === 'Numerals');
+  assert.equal(numerals.length, 180, 'numeral family is complete');
+  for (const digit of '0123456789') {
+    const asset = numerals.find((x) => x.title.startsWith(`${digit} `));
+    const parsed = nodes.parseVectorSvg(vectorSvg(asset.id));
+    const text = parsed.leaves.find((leaf) => leaf.kind === 'text');
+    assert.ok(text && text.text === digit, `${asset.id} keeps its digit as live text`);
+    assert.ok(parsed.leaves.length >= 3, `${asset.id} keeps its frame and rules`);
+  }
+
   assert.ok(icons.ICONS.length >= 70, 'icon set stays complete');
   assert.ok(icons.ICONS.every((x) => !/[-\u2013\u2014]/.test(x.label)), 'icon labels carry no dashes');
 
@@ -208,7 +227,7 @@ try {
     elementLibrary: library.ELEMENT_LIBRARY_SIZE,
     editableLeaves: assetCounts.reduce((a, b) => a + b, 0),
     averageLeavesPerAsset: Number((assetCounts.reduce((a, b) => a + b, 0) / assetCounts.length).toFixed(1)),
-    tests: 148,
+    tests: 165,
   }, null, 2));
 } finally {
   await server.close();

@@ -8,6 +8,8 @@ import { EXTRA_MOTIFS } from './vector/motifs';
 import { BADGE_RECIPES } from './vector/badges';
 import { BORDER_RECIPES } from './vector/borders';
 import { CORNER_RECIPES } from './vector/corners';
+import { DIVIDER_RECIPES } from './vector/dividers';
+import { NUMERAL_RECIPES } from './vector/numerals';
 import { EXTRA_MARKS } from './vector/marks';
 import { ARROW_RECIPES } from './vector/arrows';
 /**
@@ -757,9 +759,9 @@ const AWARD_LABELS = { rosette: 'Rosette Award', medal: 'Gold Medal', crest: 'Cr
   });
 });
 
-RECIPES.push(...ORNAMENT_RECIPES, ...PATTERN_RECIPES, ...LETTER_RECIPES, ...BADGE_RECIPES, ...BORDER_RECIPES, ...ARROW_RECIPES, ...CORNER_RECIPES);
+RECIPES.push(...ORNAMENT_RECIPES, ...PATTERN_RECIPES, ...LETTER_RECIPES, ...BADGE_RECIPES, ...BORDER_RECIPES, ...ARROW_RECIPES, ...CORNER_RECIPES, ...DIVIDER_RECIPES, ...NUMERAL_RECIPES);
 
-const FAMILY_ORDER: VectorFamily[] = ['Emblems', 'Monograms', 'Seals', 'Ornaments', 'Patterns', 'Frames', 'Corners', 'Labels', 'Ribbons', 'Awards', 'Badges', 'Arrows', 'Alphabet'];
+const FAMILY_ORDER: VectorFamily[] = ['Emblems', 'Monograms', 'Seals', 'Ornaments', 'Patterns', 'Frames', 'Corners', 'Dividers', 'Labels', 'Ribbons', 'Awards', 'Badges', 'Arrows', 'Alphabet', 'Numerals'];
 const PALETTE_ORDER = PALETTES.map((p) => p.name.toLowerCase());
 
 const paletteRank = (id: string) => {
