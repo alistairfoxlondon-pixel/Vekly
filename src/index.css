@@ -371,7 +371,7 @@ input[type="color"] { width: 32px; height: 28px; border: 1px solid var(--line); 
   .panel { position: fixed; left: 0; right: 0; bottom: calc(var(--bar-h) + env(safe-area-inset-bottom)); width: auto; max-height: min(66dvh, 560px); border-right: 0; border-top: 1px solid var(--line); border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: 0 -24px 60px -20px rgba(21, 20, 15, .34); z-index: 95; animation: sheetIn .24s var(--ease); scrollbar-gutter: auto; }
   .panel-body { padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
   .panel-close { display: inline-flex; position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; align-items: center; justify-content: center; border: 1px solid var(--line); background: #fff; border-radius: 99px; z-index: 2; }
-  .panel-scrim { display: block; position: fixed; inset: 0; background: rgba(21, 20, 15, .34); border: 0; z-index: 92; animation: fadeIn .2s var(--ease); }
+  .panel-scrim { display: block; position: fixed; inset: 0 0 calc(var(--bar-h) + env(safe-area-inset-bottom)) 0; background: rgba(21, 20, 15, .34); border: 0; z-index: 92; animation: fadeIn .2s var(--ease); }
   .panel-head h3, .panel-body > h3 { padding-right: 40px; }
   @keyframes sheetIn { from { transform: translateY(14px); opacity: .6; } to { transform: none; opacity: 1; } }
   .context-bar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 6px 10px; }
