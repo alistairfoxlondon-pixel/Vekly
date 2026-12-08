@@ -132,6 +132,22 @@ try {
     assert.ok(parsed.leaves.length >= 3, `${asset.id} keeps its frame and rules`);
   }
 
+  const wreaths = VECTOR_TEMPLATES.filter((x) => x.family === 'Wreaths');
+  assert.equal(wreaths.length, 64, 'wreath family is complete');
+  for (const kind of ['Laurel', 'Olive', 'Oak', 'Fern', 'Ribbon', 'Star', 'Double', 'Arch']) {
+    assert.equal(wreaths.filter((x) => x.title.startsWith(`${kind} Wreath`)).length, 8, `${kind} wreath covers every ink`);
+  }
+  for (const asset of wreaths) {
+    const parsed = nodes.parseVectorSvg(vectorSvg(asset.id));
+    assert.equal(asset.w, 1200, `${asset.id} keeps its square canvas`);
+    assert.equal(asset.h, 1200, `${asset.id} keeps its square canvas`);
+    assert.ok(parsed.leaves.length >= 12, `${asset.id} keeps every leaf separate`);
+    assert.ok(parsed.leaves.length <= 60, `${asset.id} stays light enough to edit`);
+    assert.ok(parsed.leaves.filter((leaf) => leaf.kind === 'path').length >= 6, `${asset.id} carries real leaf paths`);
+    const border = nodes.parseVectorSvg(vectorSvg(asset.id), { omitBackground: true });
+    assert.ok(border.leaves.length < parsed.leaves.length, `${asset.id} can drop its card backdrop`);
+  }
+
   assert.ok(icons.ICONS.length >= 70, 'icon set stays complete');
   assert.ok(icons.ICONS.every((x) => !/[-\u2013\u2014]/.test(x.label)), 'icon labels carry no dashes');
 
@@ -319,7 +335,7 @@ try {
     elementLibrary: library.ELEMENT_LIBRARY_SIZE,
     editableLeaves: assetCounts.reduce((a, b) => a + b, 0),
     averageLeavesPerAsset: Number((assetCounts.reduce((a, b) => a + b, 0) / assetCounts.length).toFixed(1)),
-    tests: 209,
+    tests: 602,
   }, null, 2));
 } finally {
   await server.close();

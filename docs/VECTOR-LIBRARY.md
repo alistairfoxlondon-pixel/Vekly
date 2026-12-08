@@ -1,6 +1,6 @@
 # Vector library
 
-1,104 pieces across fifteen families, all generated from code, and each one
+1,168 pieces across sixteen families, all generated from code, and each one
 arrives in the editor as separate editable objects rather than a flattened
 group. Nothing is traced,
 sampled or imported: every asset is a deterministic SVG built from geometry and
@@ -24,6 +24,7 @@ collage, the preview dialog and the editor after it is placed.
 | Arrows | 64 | block, chevron, curved, circle, split, double, tail and lozenge arrows |
 | Alphabet | 52 | A to Z lettermark badges in a ring style and a tile style |
 | Numerals | 180 | digits 0 to 9 in ring, tile and display treatments across six inks |
+| Wreaths | 64 | laurel, olive, oak, fern, ribbon, star, double and arch wreaths at 1200 × 1200 |
 
 ## Inks
 
@@ -153,7 +154,7 @@ exported as SVG or EPS.
 npm run test:library
 ```
 
-Parses all 1,104 assets as SVG, then asserts: unique ids and titles, every family
+Parses all 1,168 assets as SVG, then asserts: unique ids and titles, every family
 populated, no dashes in titles or icon labels, a `viewBox` on every asset, no
 `script`, `foreignObject` or inline handler, and synonym coverage for search.
 

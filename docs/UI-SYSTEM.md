@@ -39,8 +39,8 @@ everywhere; scrolling itself is unchanged.
 
 ## Vector library
 
-1,104 assets across fifteen families: emblems, monograms, seals, ornaments, patterns, frames, corners,
-dividers, labels, ribbons, awards, badges, arrows, alphabet and numerals. The catalogue lives in `src/lib/vectorTemplates.ts` and pulls
+1,168 assets across sixteen families: emblems, monograms, seals, ornaments, patterns, frames, corners,
+dividers, labels, ribbons, awards, badges, arrows, alphabet, numerals and wreaths. The catalogue lives in `src/lib/vectorTemplates.ts` and pulls
 generator sets from dedicated modules so a new pack never touches the catalogue file:
 
 | Module | Adds |
@@ -54,6 +54,7 @@ generator sets from dedicated modules so a new pack never touches the catalogue 
 | `src/lib/vector/borders.ts` | corner block, beaded and pinstripe page borders |
 | `src/lib/vector/marks.ts` | arch, pin, triad, bloom, link, meridian, spark and page marks |
 | `src/lib/vector/arrows.ts` | eight arrow silhouettes with generated heads |
+| `src/lib/vector/wreaths.ts` | laurel, olive, oak, fern, ribbon, star, double and arch wreaths, leaf by leaf |
 
 Everything is drawn with explicit geometry and eight ink palettes, so nothing is randomised and
 every asset is identical in the card, the dialog, the hero collage and the editor. `vectorSvg(id)`

@@ -21,7 +21,8 @@ export type VectorFamily =
   | 'Arrows'
   | 'Ornaments'
   | 'Alphabet'
-  | 'Numerals';
+  | 'Numerals'
+  | 'Wreaths';
 
 export interface VectorTemplate {
   id: string;
@@ -63,6 +64,7 @@ export const FAMILY_KEYWORDS: Record<VectorFamily, string> = {
   Arrows: 'arrow direction pointer navigation sign chevron callout',
   Alphabet: 'letter alphabet monogram initial logo lettermark type',
   Numerals: 'number digit year date count badge mark logo',
+  Wreaths: 'wreath laurel olive oak fern ring crown award certificate crest honor',
 };
 
 /* ------------------------------------------------------------------ palette */
