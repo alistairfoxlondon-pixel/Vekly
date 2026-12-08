@@ -7,6 +7,7 @@ import { LETTER_RECIPES } from './vector/letters';
 import { EXTRA_MOTIFS } from './vector/motifs';
 import { BADGE_RECIPES } from './vector/badges';
 import { BORDER_RECIPES } from './vector/borders';
+import { EXTRA_MARKS } from './vector/marks';
 /**
  * Vector asset library.
  *
@@ -545,9 +546,7 @@ function award(kind: 'rosette' | 'medal' | 'crest' | 'seal', p: Palette, id: str
 
 /* ------------------------------------------------------------------ monograms */
 
-type MonogramMark = 'orbit' | 'prism' | 'arcs' | 'leaf' | 'wave' | 'hex' | 'chevron' | 'sun' | 'petal' | 'lens' | 'knot' | 'spiral';
-
-const MARKS: Record<MonogramMark, { label: string; draw: (p: Palette) => string }> = {
+const MARKS: Record<string, { label: string; draw: (p: Palette) => string }> = { ...EXTRA_MARKS,
   orbit: { label: 'Orbit', draw: (p) => `<circle cx="0" cy="0" r="60" ${stroke(p.ink, 12)}/><ellipse cx="0" cy="0" rx="104" ry="44" ${stroke(p.accent, 9)} transform="rotate(-28)"/><circle cx="0" cy="0" r="16" fill="${p.ink}"/>` },
   prism: { label: 'Prism', draw: (p) => `<path d="M0-96 96 74H-96z" ${stroke(p.ink, 12)}/><path d="M0-96 0 74M0 74 48 0" ${stroke(p.accent, 9)}/>` },
   arcs: { label: 'Arcs', draw: (p) => `${[100, 74, 48].map((r, i) => `<path d="M${-r} 40a${r} ${r} 0 0 1 ${r * 2} 0" ${stroke(i === 1 ? p.accent : p.ink, 11)}/>`).join('')}<circle cx="0" cy="40" r="10" fill="${p.accent}"/>` },
@@ -562,7 +561,7 @@ const MARKS: Record<MonogramMark, { label: string; draw: (p: Palette) => string 
   spiral: { label: 'Spiral', draw: (p) => `<path d="M0-90a90 90 0 1 1-64 154 64 64 0 1 0 90-110 40 40 0 1 1 28 68" ${stroke(p.ink, 12)}/><circle cx="0" cy="0" r="10" fill="${p.accent}"/>` },
 };
 
-function monogram(mark: MonogramMark, p: Palette, word: string): string {
+function monogram(mark: string, p: Palette, word: string): string {
   const w = 1200;
   const h = 1200;
   const draw = MARKS[mark];
@@ -636,7 +635,7 @@ PALETTES.forEach((p, i) => {
   );
 });
 
-(Object.keys(MARKS) as MonogramMark[]).forEach((mark) => {
+(Object.keys(MARKS) as string[]).forEach((mark) => {
   PALETTES.slice(0, 4).forEach((p) => {
     RECIPES.push({
       id: `v-mono-${mark}-${p.name.toLowerCase()}`,
