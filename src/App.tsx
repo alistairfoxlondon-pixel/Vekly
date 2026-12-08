@@ -70,6 +70,12 @@ function queryMatches(query: string, ...fields: string[]): boolean {
   return tokens.every((token) => searchable.includes(token));
 }
 
+/** Poster-ish designs get taller cards; wide banners stay short. */
+function thumbHeight(spec: TemplateSpec): number {
+  const ratio = spec.h / spec.w;
+  return Math.round(Math.min(264, Math.max(150, 196 * ratio)));
+}
+
 function TemplatePreview({ spec, h = 168, fontEpoch = 0 }: { spec: TemplateSpec; h?: number; fontEpoch?: number }) {
   const svg = useMemo(() => {
     try {
@@ -79,6 +85,30 @@ function TemplatePreview({ spec, h = 168, fontEpoch = 0 }: { spec: TemplateSpec;
     }
   }, [spec.index, spec.w, spec.h, spec.kind, spec.layout, fontEpoch]);
   return <div className="tpl-thumb" style={{ height: h }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+
+
+/** Vekly brand mark: gradient tile, single-stroke V, spark. */
+function VeklyMark({ size = 32, radius = 11 }: { size?: number; radius?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="vk-brand" x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#7d2ae8" /><stop offset="1" stopColor="#00c4cc" />
+        </linearGradient>
+      </defs>
+      <rect width="40" height="40" rx={radius} fill="url(#vk-brand)" />
+      <path d="M11.6 12.2 20 28.2l8.4-16" fill="none" stroke="#fff" strokeWidth="4.1" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+function BrandLock({ size = 30, word = true }: { size?: number; word?: boolean }) {
+  return (
+    <span className="brand-lock">
+      <VeklyMark size={size} />
+      {word && <span className="brand-word">Vekly</span>}
+    </span>
+  );
 }
 
 /** Auto-loads more content when scrolled into view, with a three-dot loading animation. */
@@ -175,6 +205,7 @@ export default function App() {
   const [libFamily, setLibFamily] = useState<string>('all');
   const [libOffset, setLibOffset] = useState(0);
   const [fontCat, setFontCat] = useState<FontCategory | 'All'>('Sans');
+  const [fontLimit, setFontLimit] = useState(40);
   const [catPickerOpen, setCatPickerOpen] = useState(false);
   const [catPickerQuery, setCatPickerQuery] = useState('');
   const [searchCount, setSearchCount] = useState(24);
@@ -838,6 +869,20 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [elementPreview]);
 
+  // Popovers should close on an outside press or Escape, like every other menu.
+  useEffect(() => {
+    if (!exportOpen && !ctxMore) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.export-wrap') || target?.closest('.ctx-more-wrap')) return;
+      setExportOpen(false); setCtxMore(false);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { setExportOpen(false); setCtxMore(false); } };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [exportOpen, ctxMore]);
+
   const templatePreviewDialog = previewSpec && <div className="preview-overlay" onClick={() => setPreviewSpec(null)}>
     <div className="preview-dialog" ref={previewDialogRef} role="dialog" aria-modal="true" aria-label={`Preview of ${previewSpec.title}`} onClick={(e) => e.stopPropagation()}>
       <div className="preview-heading">
@@ -856,7 +901,7 @@ export default function App() {
       <div className={`preview-art ${previewBackdrop}`}>
         {previewStatus === 'loading' && <div className="preview-loading" role="status"><span className="load-dots"><i /><i /><i /></span><span>Rendering preview…</span></div>}
         {previewStatus === 'error' && <div className="preview-failure" role="alert"><b>This template could not be rendered.</b><span>{previewError}</span><button className="btn ghost sm" onClick={() => setPreviewAttempt((attempt) => attempt + 1)}>Try again</button></div>}
-        {previewArt && <div className="preview-svg" style={{ width: `${Math.round(previewArt.width * previewZoom * 0.6)}px` }} dangerouslySetInnerHTML={{ __html: previewArt.svg }} />}
+        {previewArt && <div className="preview-svg" style={{ width: `${Math.round(previewArt.width * previewZoom * 0.6)}px`, maxWidth: '100%' }} dangerouslySetInnerHTML={{ __html: previewArt.svg }} />}
       </div>
       <div className="preview-actions">
         {previewError && previewStatus === 'ready' && <span className="preview-note">{previewError}</span>}
@@ -884,97 +929,206 @@ export default function App() {
 
   /* ================= HOME ================= */
   if (view === 'home') {
+    const curatedFiltered = curatedTemplates.filter(
+      (t) => (homeKind === 'All' || t.kind === homeKind) && queryMatches(deferredHomeQuery, t.title, t.subtitle, t.cta, t.industry, t.kind, t.motifId),
+    );
+    const heroPicks = [curatedTemplates[4], curatedTemplates[19], curatedTemplates[41]].filter(Boolean);
+    const jumpTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return (
       <div className="home">
         <header className="home-nav">
-          <div className="logo"><span className="logo-mark">V</span> Vekly</div>
+          <a className="home-brand" href="#" onClick={(e) => { e.preventDefault(); document.querySelector('.home')?.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+            <BrandLock size={30} />
+          </a>
+          <nav className="home-links" aria-label="Sections">
+            <a href="#templates" onClick={(e) => { e.preventDefault(); jumpTo('templates'); }}>Templates</a>
+            <a href="#elements" onClick={(e) => { e.preventDefault(); jumpTo('elements'); }}>Elements</a>
+            <a href="#type" onClick={(e) => { e.preventDefault(); jumpTo('type'); }}>Type</a>
+            {projects.length > 0 && <a href="#recent" onClick={(e) => { e.preventDefault(); jumpTo('recent'); }}>Recent</a>}
+          </nav>
           <div className="home-nav-actions">
-            <button className="btn primary" onClick={() => openBlank(800, 1100, 'Untitled design')}><Plus size={16} /> New design</button>
+            <button className="btn ghost home-blank" onClick={() => openBlank(1080, 1080, 'Untitled design')}><Plus size={16} /> Blank</button>
+            <button className="btn gradient" onClick={() => openBlank(800, 1100, 'Untitled design')}>Create a design</button>
           </div>
         </header>
+
         <section className="hero">
-          <h1>What are you making<br />today?</h1>
-          <p className="hero-sub">Create posters, logos and social graphics. Preview every template before you edit it, then export print-ready files.</p>
-          <div className="hero-stats">
-            <div><b>{(ELEMENT_LIBRARY_SIZE + HOLIDAY_ELEMENTS.length).toLocaleString('en-US')}</b><span>vector elements</span></div>
-            <div><b>{HOLIDAY_TEMPLATES.length}</b><span>curated templates</span></div>
-            <div><b>{FONTS.length}</b><span>font families</span></div>
-            <div><b>{Object.keys(TEMPLATE_KINDS).length}</b><span>sizes &amp; formats</span></div>
+          <div className="hero-copy">
+            <span className="hero-eyebrow">Vector design studio</span>
+            <h1>Design anything,<br /><span className="grad-text">beautifully.</span></h1>
+            <p className="hero-sub">
+              {HOLIDAY_TEMPLATES.length} curated designs, {(ELEMENT_LIBRARY_SIZE + HOLIDAY_ELEMENTS.length).toLocaleString('en-US')} vector
+              elements and {FONTS.length} typefaces — every layer editable, every file print-ready.
+            </p>
+            <div className="hero-search">
+              <Search size={19} />
+              <input value={homeQuery} onChange={(e) => { setHomeQuery(e.target.value); setHomeCount(24); }} placeholder="Search templates, occasions and styles" aria-label="Search templates" />
+              <button className="btn gradient" onClick={() => jumpTo('templates')}>Search</button>
+            </div>
+            <div className="hero-sizes">
+              {([['Poster', 800, 1100], ['Post', 1080, 1080], ['Story', 1080, 1350], ['Banner', 1600, 600], ['Logo', 800, 800], ['Slides', 1280, 720]] as const).map(([label, w, h]) => (
+                <button key={label} className="size-chip" onClick={() => openBlank(w, h, label)}>
+                  <b>{label}</b><span>{w}×{h}</span>
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="hero-sizes">
-            {([['Poster', 800, 1100], ['Post', 1080, 1080], ['Story', 1080, 1350], ['Banner', 1600, 600], ['Logo', 800, 800], ['Slides', 1280, 720]] as const).map(([label, w, h]) => (
-              <button key={label} className="size-chip" onClick={() => openBlank(w, h, label)}>{label} <span style={{ opacity: 0.55, fontWeight: 500 }}>{w}×{h}</span></button>
-            ))}
-          </div>
-        </section>
-        <section className="home-search">
-          <div className="search-box grow"><Search size={18} /><input value={homeQuery} onChange={(e) => { setHomeQuery(e.target.value); setHomeCount(24); }} placeholder="Search templates" /></div>
-          <select value={homeKind} onChange={(e) => { setHomeKind(e.target.value); setHomeCount(24); }}>
-            <option>All</option>
-            {Object.keys(TEMPLATE_KINDS).map((k) => <option key={k}>{k}</option>)}
-          </select>
-        </section>
-        <div className="quick-chips home-grid-wrap" style={{ paddingTop: 0 }}>
-          {['Halloween', 'Coffee', 'Festival', 'Fitness', 'Wedding', 'Real Estate', 'Restaurant', 'Travel', 'Tech', 'Bakery'].map((q) => (
-            <button key={q} className="quick-chip" onClick={() => { setHomeQuery(q); setHomeCount(24); }}>{q}</button>
-          ))}
-          {homeQuery && <button className="quick-chip" onClick={() => { setHomeQuery(''); setHomeCount(24); }}>Clear</button>}
-        </div>
-        <section className="home-grid-wrap">
-          <div className="section-head"><h2>Holiday collection</h2></div>
-          <p>Original, editable designs for seasonal events. Select a design to preview it.</p>
-          <div className="library-audit-summary">
-            <b>{HOLIDAY_ELEMENTS.length} authored source elements · {HOLIDAY_TEMPLATES.length} curated template compositions</b>
-            <span>{holidayAssetChecks.filter((x) => x.technicalStatus === 'pass').length} / {holidayAssetChecks.length} SVGs pass structural checks · {holidayTemplateChecks.filter((x) => x.technicalStatus === 'pass').length} / {holidayTemplateChecks.length} templates pass metadata checks.</span>
-            <span>All still require visual, originality, cultural-context and licensing review. No commercial-use clearance is asserted.</span>
-          </div>
-          <div className="tpl-grid">{curatedTemplates.filter((t) => (homeKind === 'All' || t.kind === homeKind) && queryMatches(deferredHomeQuery, t.title, t.subtitle, t.cta, t.industry, t.kind, t.motifId)).map((t) => <button key={t.index} className="tpl-card" onClick={() => setPreviewSpec(t)}><TemplatePreview spec={t} fontEpoch={fontEpoch} /><div className="tpl-meta"><b>{t.title}</b><span>{t.industry} · {t.kind}</span></div></button>)}</div>
-          <div className="section-head"><h2>Templates</h2></div><p>Select a template to preview the actual design before using it.</p>
-          <div className="tpl-grid">
-            {homeTemplates.map((t) => (
-              <button key={t.index} className="tpl-card" onClick={() => setPreviewSpec(t)}>
-                <TemplatePreview spec={t} fontEpoch={fontEpoch} />
-                <div className="tpl-meta"><b>{t.title}</b><span>{t.kind} {t.industry}</span></div>
+          <div className="hero-art" aria-hidden="true">
+            {heroPicks.map((spec, i) => (
+              <button key={spec.index} className={`hero-card hero-card-${i}`} onClick={() => setPreviewSpec(spec)} tabIndex={-1}>
+                <TemplatePreview spec={spec} fontEpoch={fontEpoch} h={i === 1 ? 320 : 250} />
               </button>
             ))}
           </div>
-          {homeTemplates.length === 0 && <div className="panel-empty">No generated templates matched this search.</div>}
+        </section>
+
+        <div className="home-strip">
+          <span className="strip-label">Start with</span>
+          <div className="quick-chips">
+            {['Halloween', 'Coffee', 'Festival', 'Fitness', 'Wedding', 'Real Estate', 'Restaurant', 'Travel', 'Tech', 'Bakery'].map((q) => (
+              <button key={q} className={`quick-chip ${homeQuery === q ? 'on' : ''}`} onClick={() => { setHomeQuery(q); setHomeCount(24); }}>{q}</button>
+            ))}
+            {homeQuery && <button className="quick-chip clear" onClick={() => { setHomeQuery(''); setHomeCount(24); }}><X size={13} /> Clear</button>}
+          </div>
+        </div>
+
+        <section className="home-section" id="templates">
+          <div className="section-head">
+            <div>
+              <h2>Curated collection</h2>
+              <p>Hand-authored seasonal and occasion designs. Open one to preview it before you edit.</p>
+            </div>
+            <div className="section-tools">
+              <span className="count-chip">{curatedFiltered.length} designs</span>
+              <select value={homeKind} onChange={(e) => { setHomeKind(e.target.value); setHomeCount(24); }} aria-label="Filter by format">
+                <option>All</option>
+                {Object.keys(TEMPLATE_KINDS).map((k) => <option key={k}>{k}</option>)}
+              </select>
+            </div>
+          </div>
+          {curatedFiltered.length === 0 && <div className="empty-state">No curated designs match “{homeQuery.trim()}”. <button className="link-btn" onClick={() => { setHomeQuery(''); setHomeKind('All'); }}>Reset filters</button></div>}
+          <div className="tpl-grid">
+            {curatedFiltered.map((t) => (
+              <button key={t.index} className="tpl-card" onClick={() => setPreviewSpec(t)}>
+                <TemplatePreview spec={t} fontEpoch={fontEpoch} h={thumbHeight(t)} />
+                <div className="tpl-meta"><b>{t.title}</b><span>{t.industry} · {t.kind}</span></div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="home-section">
+          <div className="section-head">
+            <div>
+              <h2>Made for every brief</h2>
+              <p>Generated from {Object.keys(TEMPLATE_KINDS).length} formats and 171 industries, then finished with real type and colour.</p>
+            </div>
+            <span className="count-chip">{homeTemplates.length} shown</span>
+          </div>
+          {homeTemplates.length === 0 && <div className="empty-state">No generated designs match this search.</div>}
+          <div className="tpl-grid">
+            {homeTemplates.map((t) => (
+              <button key={t.index} className="tpl-card" onClick={() => setPreviewSpec(t)}>
+                <TemplatePreview spec={t} fontEpoch={fontEpoch} h={thumbHeight(t)} />
+                <div className="tpl-meta"><b>{t.title}</b><span>{t.kind} · {t.industry}</span></div>
+              </button>
+            ))}
+          </div>
           {hasMoreTemplateResults(deferredHomeQuery, homeKind, homeTemplates.length) && (homeCount < HOME_TEMPLATE_CAP
             ? <InfiniteLoader onLoadMore={() => setHomeCount((c) => Math.min(HOME_TEMPLATE_CAP, c + 24))} />
-            : <button className="btn ghost wide load-more-btn" onClick={() => setHomeCount((c) => c + 24)}>Show more templates</button>)}
-          <div className="section-head"><h2>Elements &amp; type</h2><span>{(ELEMENT_LIBRARY_SIZE + HOLIDAY_ELEMENTS.length).toLocaleString('en-US')} vectors · {FONTS.length} families</span></div>
-          <p>Every element is a real vector you can drop in, recolour and edit shape by shape.</p>
+            : <div className="section-more"><button className="btn ghost" onClick={() => setHomeCount((c) => c + 24)}>Show more designs</button></div>)}
+        </section>
+
+        <section className="home-section" id="elements">
+          <div className="section-head">
+            <div>
+              <h2>Elements</h2>
+              <p>{(ELEMENT_LIBRARY_SIZE + HOLIDAY_ELEMENTS.length).toLocaleString('en-US')} original vectors — shapes stay editable after you drop them in.</p>
+            </div>
+            <div className="section-tools">
+              <button className="btn ghost" onClick={() => { setTab('elements'); setPanelOpen(true); openBlank(1080, 1080, 'Untitled design'); }}>Browse all <ChevronRight size={15} /></button>
+            </div>
+          </div>
           <div className="home-elements">
-            {Array.from({ length: 12 }, (_, i) => elementAt(i * 811 + 5)).map((el) => (
+            {Array.from({ length: 14 }, (_, i) => elementAt(i * 811 + 5)).map((el) => (
               <button key={el.id} className="asset-tile home-tile" title={el.label} aria-label={el.label} onClick={() => showElementPreview(el)}>
                 <span dangerouslySetInnerHTML={{ __html: el.svg }} />
               </button>
             ))}
           </div>
+        </section>
+
+        <section className="home-section" id="type">
+          <div className="section-head">
+            <div>
+              <h2>Typography</h2>
+              <p>{FONTS.length} families, from editorial serifs to poster display faces. Every family is available in the editor.</p>
+            </div>
+            <div className="section-tools">
+              <button className="btn ghost" onClick={() => { setTab('text'); setPanelOpen(true); openBlank(1080, 1080, 'Type specimen'); }}>Open font library <ChevronRight size={15} /></button>
+            </div>
+          </div>
           <div className="home-fonts">
-            {['Playfair Display', 'Bebas Neue', 'Instrument Serif', 'Space Grotesk', 'Fraunces', 'Syne', 'Pinyon Script', 'Space Mono'].map((f) => (
-              <button key={f} className="home-font" style={{ fontFamily: `"${f}"` }} onMouseEnter={() => ensureFontLoaded(f)} onClick={() => openBlank(1080, 1080, `${f} specimen`)}>{f}</button>
+            {['Playfair Display', 'Instrument Serif', 'Bebas Neue', 'Space Grotesk', 'Fraunces', 'Syne', 'Pinyon Script', 'Space Mono', 'Newsreader', 'Unbounded'].map((f) => (
+              <button key={f} className="home-font" style={{ fontFamily: `"${f}"` }} onMouseEnter={() => ensureFontLoaded(f)} onClick={() => openBlank(1080, 1080, `${f} specimen`)}>
+                <span className="home-font-sample">Aa</span>
+                <span className="home-font-name">{f}</span>
+              </button>
             ))}
           </div>
-          {projects.length > 0 && <>
-            <div className="section-head"><h2>Recent</h2></div>
+        </section>
+
+        <section className="feature-band">
+          {[
+            ['Editable vectors', 'Every element arrives as separate SVG paths you can recolour, scale and ungroup.'],
+            ['Print-ready export', 'PNG, JPG, SVG, PDF, EPS, PSD and a project file — at 1× to 3×, measured in real units.'],
+            ['Built to stay fast', 'Indexed libraries, lazy thumbnails and measured text keep the canvas smooth at any size.'],
+          ].map(([title, body], i) => (
+            <div key={title} className="feature">
+              <span className="feature-num">0{i + 1}</span>
+              <h3>{title}</h3>
+              <p>{body}</p>
+            </div>
+          ))}
+        </section>
+
+        {projects.length > 0 && (
+          <section className="home-section" id="recent">
+            <div className="section-head"><div><h2>Recent</h2><p>Pick up where you left off.</p></div></div>
             <div className="recent-row">
               {projects.slice(0, 8).map((p) => (
                 <div key={p.id} className="recent-card">
                   <button className="recent-open" onClick={() => openProject(p)}>
-                    <b>{p.title}</b>
-                    <span>{p.pages.length} page{p.pages.length !== 1 ? 's' : ''}</span>
+                    <b>{p.title}</b><span>{p.pages.length} page{p.pages.length !== 1 ? 's' : ''}</span>
                   </button>
-                  <button className="icon-btn" title="Delete" onClick={() => { deleteProject(p.id); setProjects(listProjects()); }}><Trash2 size={15} /></button>
+                  <button className="icon-btn" title="Delete" aria-label={`Delete ${p.title}`} onClick={() => { deleteProject(p.id); setProjects(listProjects()); }}><Trash2 size={15} /></button>
                 </div>
               ))}
             </div>
-          </>}
+          </section>
+        )}
+
+        <section className="home-section">
+          <details className="library-status">
+            <summary>Library status <span>{holidayAssetChecks.filter((x) => x.technicalStatus === 'pass').length}/{holidayAssetChecks.length} motifs structural · {holidayTemplateChecks.filter((x) => x.technicalStatus === 'pass').length}/{holidayTemplateChecks.length} templates metadata</span></summary>
+            <p>{HOLIDAY_ELEMENTS.length} authored source elements and {HOLIDAY_TEMPLATES.length} curated compositions. All still require visual, originality, cultural-context and licensing review — no commercial-use clearance is asserted.</p>
+          </details>
         </section>
+
         <footer className="home-footer">
-          <div className="home-footer-mark"><span className="logo-mark small">V</span> Vekly</div>
-          <p>Design studio for print and screen. Every asset is original and reviewable.</p>
+          <div className="home-footer-top">
+            <div className="home-footer-brand">
+              <BrandLock size={26} />
+              <p>Design anything, beautifully. Vector-first, print-ready, and fully editable.</p>
+            </div>
+            <div className="home-footer-links">
+              <div><b>Create</b><a href="#templates" onClick={(e) => { e.preventDefault(); jumpTo('templates'); }}>Templates</a><a href="#elements" onClick={(e) => { e.preventDefault(); jumpTo('elements'); }}>Elements</a><a href="#type" onClick={(e) => { e.preventDefault(); jumpTo('type'); }}>Typography</a></div>
+              <div><b>Start</b><button onClick={() => openBlank(800, 1100, 'Poster')}>Poster</button><button onClick={() => openBlank(1080, 1080, 'Social post')}>Social post</button><button onClick={() => openBlank(1080, 1350, 'Story')}>Story</button></div>
+            </div>
+          </div>
+          <div className="home-footer-bottom"><span>© {new Date().getFullYear()} Vekly</span><span>Every asset is original. Review before commercial use.</span></div>
         </footer>
+
         {templatePreviewDialog}
         {elementPreviewDialog}
         {toast && <div className="toast">{toast}</div>}
@@ -999,21 +1153,25 @@ export default function App() {
     <div className="editor">
       {/* Header */}
       <header className="topbar">
-        <button className="logo-btn" onClick={() => { if (persistProject()) setView('home'); }}>
-          <span className="logo-mark small">V</span><span className="logo-word">Vekly</span>
+        <button className="logo-btn" title="Back to library" onClick={() => { if (persistProject()) setView('home'); }}>
+          <VeklyMark size={26} /><span className="logo-word">Vekly</span>
         </button>
+        <span className="topbar-divider" />
         <div className="topbar-group">
           <button className="icon-btn" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={() => void undo()}><Undo2 size={17} /></button>
           <button className="icon-btn" title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={() => void redo()}><Redo2 size={17} /></button>
           <button className="icon-btn" title="Draw" style={drawMode ? { background: '#141414', color: '#fff' } : undefined} onClick={() => toggleDraw(!drawMode)}><PenTool size={17} /></button>
           {drawMode && <span className="draw-tools"><input type="color" value={drawColor} onChange={(e) => setDrawColor(e.target.value)} /><input type="range" min={1} max={24} value={drawWidth} onChange={(e) => setDrawWidth(+e.target.value)} /></span>}
         </div>
-        <input className="title-input" value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true); }} aria-label="Design title" />
-        {dirty && <span className="save-dot" title="Unsaved" />}
-        <button className="btn ghost" onClick={() => { persistProject(); }}><Save size={15} /> Save</button>
-        <button className="btn ghost" title="Present" onClick={() => wrapRef.current?.requestFullscreen().catch(() => undefined)}><Maximize2 size={15} /></button>
+        <div className="title-wrap">
+          <input className="title-input" value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true); }} aria-label="Design title" />
+          {dirty && <span className="save-dot" title="Unsaved changes" />}
+        </div>
+        <div className="topbar-right">
+        <button className="btn ghost topbar-save" onClick={() => { persistProject(); }}><Save size={15} /> <span>Save</span></button>
+        <button className="icon-btn" title="Present full screen" aria-label="Present full screen" onClick={() => wrapRef.current?.requestFullscreen().catch(() => undefined)}><Maximize2 size={16} /></button>
         <div className="export-wrap">
-          <button className="btn primary" onClick={() => setExportOpen((o) => !o)}><Download size={15} /> Export <ChevronDown size={14} /></button>
+          <button className="btn gradient" onClick={() => setExportOpen((o) => !o)}><Download size={15} /> <span>Export</span> <ChevronDown size={14} /></button>
           {exportOpen && (
             <div className="export-menu">
               <div className="export-scale">Size
@@ -1025,6 +1183,7 @@ export default function App() {
               <p className="export-note">AI export is a vector PDF payload with an .ai extension, not a native Illustrator document. EPS is rejected when unsupported objects would be lost.</p>
             </div>
           )}
+        </div>
         </div>
       </header>
 
@@ -1133,11 +1292,11 @@ export default function App() {
               <div className="search-box"><Search size={15} /><input value={fontQuery} onChange={(e) => setFontQuery(e.target.value)} placeholder="Search fonts" /></div>
               <div className="chip-row">
                 {(['All', ...FONT_CATEGORIES] as const).map((cat) => (
-                  <button key={cat} className={`chip ${fontCat === cat ? 'on' : ''}`} aria-pressed={fontCat === cat} onClick={() => { setFontCat(cat); ensureFontGroupLoaded(cat); }}>{cat}</button>
+                  <button key={cat} className={`chip ${fontCat === cat ? 'on' : ''}`} aria-pressed={fontCat === cat} onClick={() => { setFontCat(cat); setFontLimit(40); ensureFontGroupLoaded(cat); }}>{cat}</button>
                 ))}
               </div>
               <div className="font-list">
-                {filteredFonts.map((f) => (
+                {filteredFonts.slice(0, fontLimit).map((f) => (
                   <button key={f} className={`font-row ${isText && fontVal === f ? 'on' : ''}`} title={f} onMouseEnter={() => ensureFontLoaded(f)} onFocus={() => ensureFontLoaded(f)}
                     onClick={() => { ensureFontLoaded(f); if (isText && act) mutate({ fontFamily: f }); else addText(presetText, { fontFamily: f }); }}>
                     <span className="font-name">{f}<i>{fontCategory(f)}</i></span>
@@ -1145,6 +1304,9 @@ export default function App() {
                   </button>
                 ))}
                 {filteredFonts.length === 0 && <div className="panel-empty">No fonts match “{fontQuery.trim()}”</div>}
+                {filteredFonts.length > fontLimit && (
+                  <button className="btn ghost wide" onClick={() => setFontLimit((n) => n + 40)}>Show {Math.min(40, filteredFonts.length - fontLimit)} more families</button>
+                )}
               </div>
             </div>
           )}
