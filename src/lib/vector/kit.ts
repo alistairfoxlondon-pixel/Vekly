@@ -73,7 +73,7 @@ export const PALETTES: Palette[] = [
   { name: 'Forest', bg: '#17332c', ink: '#f0ead9', accent: '#c8b78c', soft: '#204038' },
   { name: 'Clay', bg: '#f5e6d8', ink: '#3f261c', accent: '#b4562f', soft: '#eed6c2' },
   { name: 'Midnight', bg: '#111c33', ink: '#eef2f8', accent: '#8fb2e0', soft: '#1a2842' },
-  { name: 'Rose', bg: '#fbefF1', ink: '#3a1f2a', accent: '#bd6f88', soft: '#f2dde2' },
+  { name: 'Rose', bg: '#fbeff1', ink: '#3a1f2a', accent: '#bd6f88', soft: '#f2dde2' },
   { name: 'Slate', bg: '#eef1f5', ink: '#1b2430', accent: '#4b6a88', soft: '#dde3ea' },
   { name: 'Bone', bg: '#fbfaf7', ink: '#191919', accent: '#191919', soft: '#efeee9' },
 ];
