@@ -66,9 +66,10 @@ fails on a missing `viewBox`, malformed markup, active content or a dash in a ti
 
 ## Icon library
 
-`src/lib/iconSet.ts` holds 76 icons on a 24 unit grid, one stroke weight (1.7), a 20 unit live area and
-round caps and joins. They are grouped into interface, commerce, food, nature, travel, media, tech,
-social and weather, and render from 22px to 26px in the app.
+`src/lib/iconSet.ts` and `src/lib/iconExtra.ts` hold 107 icons on a 24 unit grid, one stroke weight
+(1.7), a 20 unit live area and round caps and joins. They are grouped into interface, studio,
+commerce, food, nature, travel, media, tech, social and weather, and render from 22px to 26px.
+The second pack fills in studio controls, document actions and shopkeeping.
 
 ## Layout
 

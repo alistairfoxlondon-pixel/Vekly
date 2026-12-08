@@ -1046,7 +1046,7 @@ export default function App() {
               <input
                 value={homeQuery}
                 onChange={(e) => { setHomeQuery(e.target.value); setVectorCount(18); }}
-                placeholder="Search templates"
+                placeholder="Search vectors"
                 aria-label="Search templates"
               />
               <button className="btn primary" onClick={() => jumpTo('templates')}>Search</button>
@@ -1241,7 +1241,7 @@ export default function App() {
           {tab === 'templates' && (
             <div className="panel-body">
               <div className="panel-head"><h3>Templates</h3><span className="panel-count">{VECTOR_TEMPLATES.length}</span></div>
-              <div className="search-box"><input value={panelQuery} onChange={(e) => { setPanelQuery(e.target.value); setPanelVectorLimit(24); }} placeholder="Search templates" /></div>
+              <div className="search-box"><input value={panelQuery} onChange={(e) => { setPanelQuery(e.target.value); setPanelVectorLimit(24); }} placeholder="Search vectors" /></div>
               <div className="chip-row">
                 {(['All', ...VECTOR_FAMILIES] as const).map((f) => (
                   <button key={f} className={`chip ${vectorFamily === f ? 'on' : ''}`} aria-pressed={vectorFamily === f} onClick={() => { setVectorFamily(f); setPanelVectorLimit(24); }}>{f}</button>
