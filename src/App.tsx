@@ -34,6 +34,9 @@ import { buildEPS, buildExportSvg } from './lib/exporters';
 import { alignDeltas, distributeDeltas, type AlignMode, type DistributeAxis } from './lib/design/arrange';
 import { computeSnap } from './lib/design/snap';
 
+type SavedElement = { id: string; title: string; svg: string; w: number; h: number; addedAt: number };
+const SAVED_KEY = 'vekly.savedElements';
+
 type Tab = 'templates' | 'elements' | 'text' | 'uploads' | 'brand' | 'ai' | 'layers' | 'projects';
 type Pending = { kind: 'template'; spec: TemplateSpec } | { kind: 'blank'; w: number; h: number; label: string } | { kind: 'project'; project: SavedProject };
 const ACCENT = '#7C3AED';
@@ -194,6 +197,13 @@ export default function App() {
   const [repeatCols, setRepeatCols] = useState(2);
   const [repeatRows, setRepeatRows] = useState(1);
   const [repeatGap, setRepeatGap] = useState(24);
+  const [saved, setSaved] = useState<SavedElement[]>(() => {
+    try {
+      const raw = localStorage.getItem(SAVED_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.slice(0, 24) : [];
+    } catch { return []; }
+  });
   const [panelOpen, setPanelOpen] = useState(true);
   const [fontQuery, setFontQuery] = useState('');
   const [pageBg, setPageBg] = useState('#FFFFFF');
@@ -524,6 +534,46 @@ export default function App() {
       await addSvgString(picked.svg, Math.min(w, h) * (picked.fit ?? 0.42), w / 2, h / 2, picked.label);
       pushHistory();
     }
+  }
+
+  /** Keep a copy of the selection in the Elements panel for reuse. */
+  async function saveSelectionToLibrary() {
+    const cv = c(); const act = cv?.getActiveObject();
+    if (!cv || !act) { showToast('Select something first'); return; }
+    const objs: any[] = act.type === 'activeselection' ? (act as any).getObjects() : [act];
+    if (!objs.length) return;
+    const boxes = objs.map((o) => o.getBoundingRect());
+    const left = Math.min(...boxes.map((b) => b.left));
+    const top = Math.min(...boxes.map((b) => b.top));
+    const w = Math.max(1, Math.max(...boxes.map((b) => b.left + b.width)) - left);
+    const h = Math.max(1, Math.max(...boxes.map((b) => b.top + b.height)) - top);
+    try {
+      const host = document.createElement('canvas');
+      const temp: any = new Canvas(host, { width: Math.ceil(w), height: Math.ceil(h), renderOnAddRemove: false, selection: false });
+      for (const src of objs) {
+        const clone: any = await src.clone(['name', 'vxType']);
+        clone.set({ left: (src.left || 0) - left, top: (src.top || 0) - top });
+        clone.setCoords();
+        temp.add(clone);
+      }
+      const svg = buildExportSvg(temp, 1).replace(/^[\s\S]*?(<svg\b)/i, '$1');
+      temp.dispose();
+      const name = (objs.length === 1 && act.name) ? act.name : `${objs.length} objects`;
+      const entry: SavedElement = { id: uid(), title: name, svg, w, h, addedAt: Date.now() };
+      const next = [entry, ...saved].slice(0, 24);
+      setSaved(next);
+      try { localStorage.setItem(SAVED_KEY, JSON.stringify(next)); } catch { /* storage full */ }
+      showToast('Saved to Elements');
+    } catch (error) {
+      console.error('Could not save selection', error);
+      showToast('Could not save that selection');
+    }
+  }
+
+  function removeSaved(id: string) {
+    const next = saved.filter((item) => item.id !== id);
+    setSaved(next);
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify(next)); } catch { /* ignore */ }
   }
 
   /** Step and repeat: copy the selection across and down, keeping the gaps. */
@@ -1565,6 +1615,26 @@ export default function App() {
                   <button key={ic.id} className="asset-tile" title={ic.label} aria-label={ic.label} onClick={() => showElementPreview(ic)}>
                     <span dangerouslySetInnerHTML={{ __html: ic.svg }} />
                   </button>
+                ))}
+              </div>
+              <h4 className="panel-sub">Saved</h4>
+              <div className="saved-row">
+                <button className="saved-add" onClick={() => void saveSelectionToLibrary()} disabled={!act} title={act ? 'Save the selection to Elements' : 'Select something on the canvas first'}>
+                  <Plus size={14} /><span>Save selection</span>
+                </button>
+                {saved.map((item) => (
+                  <div className="saved-item" key={item.id}>
+                    <button className="frame-tile saved-tile" title={item.title} aria-label={item.title}
+                      onClick={() => {
+                        const { w, h } = designRef.current;
+                        const targetW = Math.min(item.w, w * 0.52);
+                        void addSvgString(item.svg, targetW, w / 2, h / 2, item.title, { width: targetW, maxHeight: h * 0.52 })
+                          .then((obj) => { if (obj) { pushHistory(); showToast('Added to page'); } });
+                      }}>
+                      <span dangerouslySetInnerHTML={{ __html: item.svg }} />
+                    </button>
+                    <button className="saved-del" title="Remove" aria-label={`Remove ${item.title}`} onClick={() => removeSaved(item.id)}><X size={10} /></button>
+                  </div>
                 ))}
               </div>
               <h4 className="panel-sub">Frames</h4>

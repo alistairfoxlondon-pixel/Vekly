@@ -105,8 +105,11 @@ Step and repeat in the context bar copies the selection across and down by whole
 objects plus a gap, up to eight by eight. It works on one object or a whole
 multi-selection, which is how one corner ornament becomes a border.
 
-The Elements panel starts with an icon set, a row of eight page frames, a row of
-eight corner ornaments and the shape tools, then the browsable library. Frames
+The Elements panel starts with an icon set, a Saved row, a row of eight page
+frames, a row of eight corner ornaments and the shape tools, then the browsable
+library. Save selection crops the current selection to its own bounds and keeps
+it as a tile, in the browser between visits, so a composed rule, monogram or
+masthead can be dropped back onto any page; each saved tile can be removed. Frames
 drop in as border pieces only, without a backdrop; corners land at the top left
 of the page ready to be duplicated and rotated into the other three. The library
 can be paged or shuffled across millions of entries instead of resurfacing the

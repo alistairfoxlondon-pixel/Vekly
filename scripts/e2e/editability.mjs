@@ -366,6 +366,39 @@ try {
   }
 } catch (error) { errors.push('repeat: ' + error); }
 
+// 7g. A selection can be saved into Elements and dropped back onto the page.
+try {
+  click(qa('.rail-btn').find((b) => b.textContent.includes('Elements')));
+  await wait(300);
+  const subject = cv.getObjects().find((o) => o.type === 'group' && o.name !== '__guide')
+    || cv.getObjects().find((o) => o.name !== '__guide' && o.vxType !== 'background');
+  if (subject) {
+    cv.setActiveObject(subject);
+    cv.requestRenderAll();
+    await wait(250);
+    out.savedAddEnabled = !q('.saved-add')?.disabled;
+    click(q('.saved-add'));
+    await wait(900);
+    out.savedTiles = qa('.saved-tile').length;
+    try {
+      const stored = JSON.parse(window.localStorage.getItem('vekly.savedElements') || '[]');
+      out.savedPersisted = stored.length;
+      out.savedSvg = typeof stored[0]?.svg === 'string' && stored[0].svg.startsWith('<svg');
+      out.savedEditable = (String(stored[0]?.svg || '').match(/<(path|rect|circle|ellipse|polygon|line|text)\b/g) || []).length;
+      out.savedCrop = stored[0] ? stored[0].w > 0 && stored[0].h > 0 : false;
+    } catch (error) { errors.push('saved storage: ' + error); }
+    const beforeInsert = cv.getObjects().filter((o) => o.name !== '__guide').length;
+    click(q('.saved-tile'));
+    await wait(900);
+    out.savedInserted = cv.getObjects().filter((o) => o.name !== '__guide').length - beforeInsert;
+    click(q('.saved-del'));
+    await wait(250);
+    out.savedRemoved = qa('.saved-tile').length;
+    cv.discardActiveObject();
+    cv.requestRenderAll();
+  }
+} catch (error) { errors.push('saved selection: ' + error); }
+
 // 8. Export keeps the objects apart: SVG has many elements, EPS is transform aware.
 let svgText = '';
 try { svgText = cv.toSVG(); } catch (e) { out.svgError = String(e); }
