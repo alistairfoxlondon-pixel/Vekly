@@ -778,6 +778,25 @@ export default function App() {
     o.set(props); o.setCoords();
     cv.requestRenderAll(); scheduleHistory(); bump();
   }
+  /** Exact page geometry from the More panel. Groups, type and images resize
+   *  proportionally so a drawn mark never distorts; plain shapes scale freely. */
+  function setGeometry(kind: 'left' | 'top' | 'width' | 'height', value: number) {
+    const o = active() as any;
+    if (!o || o.type === 'activeselection' || !Number.isFinite(value)) return;
+    let box: any; try { box = o.getBoundingRect(); } catch { return; }
+    if (kind === 'left') { mutate({ left: (o.left || 0) + (value - box.left) }); return; }
+    if (kind === 'top') { mutate({ top: (o.top || 0) + (value - box.top) }); return; }
+    const uniform = o.type === 'group' || o.type === 'textbox' || o.type === 'text' || o.type === 'i-text' || o.type === 'image';
+    if (kind === 'width') {
+      if (!box.width || value <= 0) return;
+      const k = value / box.width;
+      mutate(uniform ? { scaleX: (o.scaleX || 1) * k, scaleY: (o.scaleY || 1) * k } : { scaleX: (o.scaleX || 1) * k });
+    } else {
+      if (!box.height || value <= 0) return;
+      const k = value / box.height;
+      mutate(uniform ? { scaleX: (o.scaleX || 1) * k, scaleY: (o.scaleY || 1) * k } : { scaleY: (o.scaleY || 1) * k });
+    }
+  }
   function editActiveText() {
     const o = active(); if (!o) return;
     if (o.type === 'group') { showToast('Ungroup to edit the text inside'); return; }
@@ -1056,6 +1075,7 @@ export default function App() {
   const paintVal = strokeOnly ? strokeVal : fillVal;
   const fontVal = isText ? (act.fontFamily || 'Arial') : 'Arial';
   const fontSizeVal = isText ? Math.round(act.fontSize || 24) : 24;
+  const geomBox = act && act.type !== 'activeselection' ? (() => { try { return act.getBoundingRect(); } catch { return null; } })() : null;
   const elementResults = useMemo(() => {
     const query = deferredCatQuery.trim();
     if (!query) return null;
@@ -1991,6 +2011,17 @@ export default function App() {
                         <>
                           {strokeVal && <div className="fly-row"><span>Stroke</span><input type="range" min={1} max={60} value={Math.round(act.strokeWidth || 1)} onChange={(e) => mutate({ strokeWidth: +e.target.value })} /></div>}
                           <label className="fly-row"><span>Stroke colour</span><input type="color" value={strokeVal.startsWith('#') ? strokeVal : ACCENT} onChange={(e) => mutate({ stroke: e.target.value })} /></label>
+                        </>
+                      )}
+                      {geomBox && (
+                        <>
+                          <div className="fly-label">Geometry</div>
+                          <div className="geom-grid">
+                            <label><span>X</span><input type="number" value={Math.round(geomBox.left)} onChange={(e) => setGeometry('left', +e.target.value)} aria-label="X position" /></label>
+                            <label><span>Y</span><input type="number" value={Math.round(geomBox.top)} onChange={(e) => setGeometry('top', +e.target.value)} aria-label="Y position" /></label>
+                            <label><span>W</span><input type="number" min={1} value={Math.round(geomBox.width)} onChange={(e) => setGeometry('width', +e.target.value)} aria-label="Width" /></label>
+                            <label><span>H</span><input type="number" min={1} value={Math.round(geomBox.height)} onChange={(e) => setGeometry('height', +e.target.value)} aria-label="Height" /></label>
+                          </div>
                         </>
                       )}
                       <div className="fly-label">Position on page</div>

@@ -431,6 +431,48 @@ try {
   }
 } catch (error) { errors.push('nudge and rename: ' + error); }
 
+// 7j. Exact geometry can be typed into the More panel.
+try {
+  click(qa('.rail-btn').find((b) => b.textContent.includes('Layers')));
+  await wait(250);
+  click(qa('.layer-row .layer-name')[0]);
+  await wait(250);
+  click(q('.ctx-more-wrap:not(.repeat-wrap) > .icon-btn'));
+  await wait(250);
+  const geom = qa('.geom-grid input');
+  out.geometryInputs = geom.length;
+  if (geom.length === 4) {
+    const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setValue.call(geom[0], '100');
+    geom[0].dispatchEvent(new window.Event('input', { bubbles: true }));
+    await wait(250);
+    out.geoX = Math.round(cv.getActiveObject().getBoundingRect().left);
+    setValue.call(geom[2], '240');
+    geom[2].dispatchEvent(new window.Event('input', { bubbles: true }));
+    await wait(250);
+    const afterBox = cv.getActiveObject().getBoundingRect();
+    out.geoW = Math.round(afterBox.width);
+    const textObj = cv.getObjects().find((o) => o.type === 'textbox' || o.type === 'text');
+    if (textObj) {
+      cv.setActiveObject(textObj);
+      cv.requestRenderAll();
+      await wait(300);
+      const again = qa('.geom-grid input');
+      const box0 = textObj.getBoundingRect();
+      if (again.length === 4) {
+        setValue.call(again[2], '300');
+        again[2].dispatchEvent(new window.Event('input', { bubbles: true }));
+        await wait(250);
+        const box1 = cv.getActiveObject().getBoundingRect();
+        out.geoUniform = Math.round(box1.width) === 300
+          && Math.abs((box1.width / box0.width) - (box1.height / box0.height)) < 0.03;
+      }
+    }
+  }
+  click(q('.ctx-more-wrap:not(.repeat-wrap) > .icon-btn'));
+  await wait(150);
+} catch (error) { errors.push('geometry fields: ' + error); }
+
 // 7i. JPEG export composites onto the page colour and restores the canvas.
 // jsdom cannot navigate to a download, so the anchor click is swallowed here.
 const realAnchorClick = window.HTMLAnchorElement.prototype.click;
