@@ -102,6 +102,8 @@ That single decision is what makes the library genuinely editable:
   edge diamonds, each its own object.
 - A template arrives as a background panel, panels, rules, its frame pieces,
   every path of the illustration and every text block.
+- Frames placed from the Elements panel drop their backdrop first, so the border
+  sits over the existing page and every rule and corner stays editable.
 - A pattern is authored as explicit tiled geometry, not as an SVG `<pattern>`
   fill, so its tiles are real shapes. Tiles are drawn a few times per page
   rather than dozens, which keeps a pattern at roughly 30 to 100 objects.

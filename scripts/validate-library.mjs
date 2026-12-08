@@ -155,6 +155,14 @@ try {
   }
   assert.equal(pageFrame.pageFrameSvg(800, 1100, { ink: '#000', accent: '#000', bg: '#fff' }, 'none'), '', 'plain layouts get no frame');
 
+  const frameAsset = VECTOR_TEMPLATES.find((x) => x.id === 'v-frame-deco-noir');
+  const frameWithBackdrop = nodes.parseVectorSvg(vectorSvg(frameAsset.id));
+  const frameBorderOnly = nodes.parseVectorSvg(vectorSvg(frameAsset.id), { omitBackground: true });
+  assert.ok(frameBorderOnly.leaves.length < frameWithBackdrop.leaves.length, 'frame insertion can drop its backdrop');
+  assert.ok(frameBorderOnly.leaves.length >= 8, 'frame insertion keeps every border piece');
+  assert.equal(frameBorderOnly.leaves[0].name, 'Rect 1', 'layer numbering restarts after the backdrop is dropped');
+  assert.equal(new Set(frameBorderOnly.leaves.map((leaf) => leaf.name)).size, frameBorderOnly.leaves.length, 'frame layers all carry distinct names');
+
   /* ------------------------------------------------------- vector export paths */
   const spec = curated.specForCurated(-1);
   const scene = plan.planTemplate(spec, plan.estimatedMeasurer);
@@ -191,7 +199,7 @@ try {
     elementLibrary: library.ELEMENT_LIBRARY_SIZE,
     editableLeaves: assetCounts.reduce((a, b) => a + b, 0),
     averageLeavesPerAsset: Number((assetCounts.reduce((a, b) => a + b, 0) / assetCounts.length).toFixed(1)),
-    tests: 139,
+    tests: 143,
   }, null, 2));
 } finally {
   await server.close();

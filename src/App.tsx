@@ -163,6 +163,7 @@ function useMediaQuery(query: string): boolean {
 export default function App() {
   const [view, setView] = useState<'home' | 'editor'>('home');
   const [previewSpec, setPreviewSpec] = useState<TemplateSpec | null>(null);
+  const [previewObjects, setPreviewObjects] = useState(0);
   const [previewVector, setPreviewVector] = useState<VectorTemplate | null>(null);
   const [vectorFamily, setVectorFamily] = useState<'All' | VectorTemplate['family']>('All');
   const [vectorCount, setVectorCount] = useState(18);
@@ -210,6 +211,7 @@ export default function App() {
   const [catIndex, setCatIndex] = useState(0);
   const [libFamily, setLibFamily] = useState<string>('all');
   const [libOffset, setLibOffset] = useState(0);
+  const [libStart, setLibStart] = useState(0);
   const [fontCat, setFontCat] = useState<FontCategory | 'All'>('Sans');
   const [fontLimit, setFontLimit] = useState(40);
   const [catPickerOpen, setCatPickerOpen] = useState(false);
@@ -345,12 +347,15 @@ export default function App() {
    * stays selectable, movable, resizable and recolourable, and the SVG and EPS
    * writers emit one element per object.
    */
-  async function addSvgString(svg: string, size: number, x: number, y: number, name: string) {
+  async function addSvgString(svg: string, size: number, x: number, y: number, name: string, options?: { omitBackground?: boolean; width?: number; maxHeight?: number }) {
     const cv = c();
     if (!cv) return null;
     let built: any[] = [];
     try {
-      built = buildVectorObjects(svg, { x, y, width: size || undefined, prefix: name }).objects;
+      built = buildVectorObjects(svg, {
+        x, y, width: options?.width ?? (size || undefined), maxHeight: options?.maxHeight,
+        prefix: name, omitBackground: options?.omitBackground,
+      }).objects;
     } catch (error) {
       console.warn('Vector build failed, falling back to SVG import', error);
       built = [];
@@ -498,7 +503,7 @@ export default function App() {
     const pickedVector = pendingVectorRef.current; pendingVectorRef.current = null;
     if (pickedVector) {
       const { w, h } = designRef.current;
-      await addSvgString(vectorSvg(pickedVector.id), Math.min(w, h) * 0.94, w / 2, h / 2, pickedVector.title);
+      await addSvgString(vectorSvg(pickedVector.id), Math.min(w, h) * 0.94, w / 2, h / 2, pickedVector.title, { omitBackground: pickedVector.family === 'Frames' });
       pushHistory();
     }
     const picked = pendingElementRef.current; pendingElementRef.current = null;
@@ -836,6 +841,9 @@ export default function App() {
   const isText = !!act && (act.type === 'textbox' || act.type === 'i-text' || act.type === 'text');
   const isImage = !!act && act.type === 'image';
   const fillVal = act && typeof act.fill === 'string' ? act.fill : (act?.fill ? ACCENT : ACCENT);
+  const strokeVal = act && typeof act.stroke === 'string' && act.stroke !== 'none' ? act.stroke : '';
+  const strokeOnly = !!act && !isImage && !!strokeVal && (!act.fill || act.fill === '' || act.fill === 'none');
+  const paintVal = strokeOnly ? strokeVal : fillVal;
   const fontVal = isText ? (act.fontFamily || 'Arial') : 'Arial';
   const fontSizeVal = isText ? Math.round(act.fontSize || 24) : 24;
   const elementResults = useMemo(() => {
@@ -849,11 +857,12 @@ export default function App() {
   const familyTotal = libFamily === 'motifs' ? HOLIDAY_ELEMENTS.length : libFamily === 'all' ? ELEMENT_LIBRARY_SIZE : PER_FAMILY;
   const shownElements = Math.min(libOffset + 36, familyTotal, ELEMENT_RENDER_CAP);
   const canLoadMoreElements = shownElements < Math.min(familyTotal, ELEMENT_RENDER_CAP);
+  const libWindow = Math.min(shownElements, familyTotal - libStart);
   const libraryTiles = useMemo(() => {
     if (libFamily === 'motifs') return HOLIDAY_ELEMENTS.slice(0, shownElements).map((item) => ({ id: item.id, label: item.label, svg: item.svg, index: -1 }));
-    if (libFamily === 'all') return Array.from({ length: shownElements }, (_, i) => elementAt(i));
-    return libraryPage(libFamily, 0, shownElements);
-  }, [libFamily, shownElements]);
+    if (libFamily === 'all') return Array.from({ length: Math.max(0, libWindow) }, (_, i) => elementAt(libStart + i));
+    return libraryPage(libFamily, libStart, Math.max(0, libWindow));
+  }, [libFamily, shownElements, libStart, libWindow]);
   const panelTemplates = useMemo(() => searchTemplates(deferredPanelQuery, panelKind, 0, panelCount), [deferredPanelQuery, panelKind, panelCount]);
   const filteredFonts = useMemo(() => {
     const query = fontQuery.trim().toLowerCase();
@@ -861,6 +870,7 @@ export default function App() {
     return query ? list.filter((f) => f.toLowerCase().includes(query)) : list;
   }, [fontQuery, fontCat]);
   useEffect(() => { if (tab === 'text') ensureFontGroupLoaded(fontCat); }, [tab, fontCat]);
+  const framePicks = useMemo(() => VECTOR_TEMPLATES.filter((t) => t.family === 'Frames').slice(0, 8), []);
   const stageObjects = useMemo(() => {
     void tick; const cv = c(); if (!cv) return [] as any[];
     return [...cv.getObjects()].reverse();
@@ -971,11 +981,12 @@ export default function App() {
     let canvas: Canvas | null = null;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setPreviewSpec(null); };
     window.addEventListener('keydown', onKeyDown);
-    setPreviewArt(null); setPreviewStatus('loading'); setPreviewError('');
+    setPreviewArt(null); setPreviewStatus('loading'); setPreviewError(''); setPreviewObjects(0);
     void (async () => {
       try {
         canvas = new Canvas(document.createElement('canvas'), { enableRetinaScaling: false });
         await renderTemplateScene(canvas, previewSpec);
+        setPreviewObjects(canvas.getObjects().length);
         const art = buildTemplatePreview(canvas);
         if (!cancelled) {
           previewCache.current.set(key, art);
@@ -1027,7 +1038,11 @@ export default function App() {
   const templatePreviewDialog = previewSpec && <div className="preview-overlay" onClick={() => setPreviewSpec(null)}>
     <div className="preview-dialog" ref={previewDialogRef} role="dialog" aria-modal="true" aria-label={`Preview of ${previewSpec.title}`} onClick={(e) => e.stopPropagation()}>
       <div className="preview-heading">
-        <div><h2>{previewSpec.title}</h2><p>{previewSpec.kind} · {previewSpec.w} × {previewSpec.h} · {previewSpec.industry}</p></div>
+        <div>
+          <h2>{previewSpec.title}</h2>
+          <p>{previewSpec.kind} · {previewSpec.w} × {previewSpec.h} · {previewSpec.industry}</p>
+          {previewObjects > 0 && <p className="preview-objects">{previewObjects} objects, each editable</p>}
+        </div>
         <button className="icon-btn" aria-label="Close preview" onClick={() => setPreviewSpec(null)}><X size={20} /></button>
       </div>
       <div className="preview-toolbar">
@@ -1055,7 +1070,7 @@ export default function App() {
   const applyVector = (t: VectorTemplate) => {
     setPreviewVector(null);
     if (view === 'home') { openVector(t); return; }
-    void addSvgString(vectorSvg(t.id), Math.min(designRef.current.w, designRef.current.h) * 0.9, designRef.current.w / 2, designRef.current.h / 2, t.title).then((o) => { if (o) pushHistory(); });
+    void addSvgString(vectorSvg(t.id), Math.min(designRef.current.w, designRef.current.h) * 0.9, designRef.current.w / 2, designRef.current.h / 2, t.title, { omitBackground: t.family === 'Frames' }).then((o) => { if (o) pushHistory(); });
   };
   const stepVector = (delta: number) => {
     if (!previewVector || vectorBrowse.length === 0) return;
@@ -1404,6 +1419,17 @@ export default function App() {
                   </button>
                 ))}
               </div>
+              <h4 className="panel-sub">Frames</h4>
+              <div className="frame-row">
+                {framePicks.map((t) => (
+                  <button key={t.id} className="frame-tile" title={t.title} aria-label={t.title}
+                    onClick={() => void addSvgString(vectorSvg(t.id), designRef.current.w * 0.96, designRef.current.w / 2, designRef.current.h / 2, t.title, {
+                      omitBackground: true, width: designRef.current.w * 0.96, maxHeight: designRef.current.h * 0.96,
+                    }).then((obj) => { if (obj) { pushHistory(); showToast('Frame added'); } })}>
+                    <span dangerouslySetInnerHTML={{ __html: vectorSvg(t.id) }} />
+                  </button>
+                ))}
+              </div>
               <h4 className="panel-sub">Shapes</h4>
               <div className="shape-row">
                 {[{ n: 'Rectangle', I: Square }, { n: 'Circle', I: CircleIcon }, { n: 'Triangle', I: TriangleIcon }, { n: 'Star', I: Star }, { n: 'Line', I: Minus }, { n: 'Ellipse', I: CircleIcon }].map(({ n, I }) => (
@@ -1427,15 +1453,24 @@ export default function App() {
                 <>
                   <h4 className="panel-sub">Library</h4>
                   <div className="chip-row">
-                    <button className={`chip ${libFamily === 'all' ? 'on' : ''}`} onClick={() => { setLibFamily('all'); setLibOffset(0); }}>All</button>
-                    <button className={`chip ${libFamily === 'motifs' ? 'on' : ''}`} onClick={() => { setLibFamily('motifs'); setLibOffset(0); }}>Seasonal</button>
+                    <button className={`chip ${libFamily === 'all' ? 'on' : ''}`} onClick={() => { setLibFamily('all'); setLibStart(0); setLibOffset(0); }}>All</button>
+                    <button className={`chip ${libFamily === 'motifs' ? 'on' : ''}`} onClick={() => { setLibFamily('motifs'); setLibStart(0); setLibOffset(0); }}>Seasonal</button>
                     {LIBRARY_FAMILIES.map((f) => (
-                      <button key={f.id} className={`chip ${libFamily === f.id ? 'on' : ''}`} aria-pressed={libFamily === f.id} onClick={() => { setLibFamily(f.id); setLibOffset(0); }}>{f.label}</button>
+                      <button key={f.id} className={`chip ${libFamily === f.id ? 'on' : ''}`} aria-pressed={libFamily === f.id} onClick={() => { setLibFamily(f.id); setLibStart(0); setLibOffset(0); }}>{f.label}</button>
                     ))}
                   </div>
+                  {libFamily !== 'motifs' && (
+                    <div className="lib-nav">
+                      <button className="icon-btn tiny" aria-label="Previous set" title="Previous set" disabled={libStart === 0} onClick={() => { setLibStart((v) => Math.max(0, v - 36)); setLibOffset(0); }}><ChevronLeft size={14} /></button>
+                      <span>{(libStart + 1).toLocaleString('en-US')} to {Math.min(libStart + libWindow, familyTotal).toLocaleString('en-US')}</span>
+                      <button className="icon-btn tiny" aria-label="Next set" title="Next set" disabled={libStart + libWindow >= familyTotal} onClick={() => { setLibStart((v) => Math.min(Math.max(0, familyTotal - 36), v + 36)); setLibOffset(0); }}><ChevronRight size={14} /></button>
+                      <button className="btn ghost sm" onClick={() => { setLibStart(Math.max(0, Math.floor(Math.random() * Math.max(1, familyTotal - 36)))); setLibOffset(0); }}><RefreshCw size={13} /> Shuffle</button>
+                    </div>
+                  )}
+                  {libFamily !== 'motifs' && <p className="panel-note">{familyTotal.toLocaleString('en-US')} editable elements</p>}
                   <div className="asset-grid">
                     {libraryTiles.map((el) => (
-                      <button key={el.id} className="asset-tile" title={el.label} aria-label={el.label} draggable
+                      <button key={el.id} className="asset-tile lib-tile" title={el.label} aria-label={el.label} draggable
                         onDragStart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ kind: 'lib', index: el.index }))}
                         onClick={() => showElementPreview(el)}>
                         <span dangerouslySetInnerHTML={{ __html: el.svg }} />
@@ -1640,7 +1675,7 @@ export default function App() {
                   </div>
                   <button className="icon-btn" title="Edit text" onClick={editActiveText}><Pencil size={15} /></button>
                 </>}
-                {!isImage && <label className="color-chip" title="Color"><input type="color" value={fillVal.startsWith('#') ? fillVal : ACCENT} onChange={(e) => mutate({ fill: e.target.value })} /><span style={{ background: fillVal.startsWith('#') ? fillVal : ACCENT }} /></label>}
+                {!isImage && <label className="color-chip" title={strokeOnly ? 'Stroke colour' : 'Fill colour'}><input type="color" value={paintVal.startsWith('#') ? paintVal : ACCENT} onChange={(e) => mutate(strokeOnly ? { stroke: e.target.value } : { fill: e.target.value })} /><span style={{ background: paintVal.startsWith('#') ? paintVal : ACCENT }} /></label>}
                 {isImage && <button className="icon-btn" title="Flip" onClick={() => mutate({ flipX: !act.flipX })}><RefreshCw size={15} /></button>}
                 {act.type === 'group' && <button className="icon-btn" title="Ungroup" onClick={ungroupActive}><Ungroup size={15} /></button>}
                 <div className="ctx-more-wrap">
@@ -1652,6 +1687,12 @@ export default function App() {
                         <div className="fly-row"><span><LetterSpacing size={14} /></span><input type="range" min={-100} max={800} value={Math.round(act.charSpacing || 0)} onChange={(e) => mutate({ charSpacing: +e.target.value })} /></div>
                         <div className="fly-row"><span><LineHeight size={14} /></span><input type="range" min={60} max={240} value={Math.round((act.lineHeight || 1.16) * 100)} onChange={(e) => mutate({ lineHeight: +e.target.value / 100 })} /></div>
                       </>}
+                      {!isText && !isImage && (
+                        <>
+                          {strokeVal && <div className="fly-row"><span>Stroke</span><input type="range" min={1} max={60} value={Math.round(act.strokeWidth || 1)} onChange={(e) => mutate({ strokeWidth: +e.target.value })} /></div>}
+                          <label className="fly-row"><span>Stroke colour</span><input type="color" value={strokeVal.startsWith('#') ? strokeVal : ACCENT} onChange={(e) => mutate({ stroke: e.target.value })} /></label>
+                        </>
+                      )}
                       <div className="fly-label">Position on page</div>
                       <div className="fly-grid">
                         {(['left', 'center', 'right', 'top', 'middle', 'bottom'] as const).map((m) => <button key={m} className="btn tiny2 ghost" onClick={() => alignPage(m)}>{m}</button>)}

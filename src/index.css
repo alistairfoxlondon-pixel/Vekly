@@ -392,7 +392,15 @@ h4.panel-sub { margin: 6px 0 0; font-size: 10.5px; text-transform: uppercase; le
 .ai-bg-grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .row-gap { display: flex; gap: 8px; align-items: center; }
 .row-gap select { flex: 1; }
+.frame-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 4px; }
+.frame-tile { aspect-ratio: 3 / 4; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--paper); padding: 4px; overflow: hidden; display: block; }
+.frame-tile span, .frame-tile svg { display: block; width: 100%; height: 100%; }
+.frame-tile:hover { border-color: var(--brand); }
+.lib-nav { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; }
+.lib-nav span { flex: 1; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lib-nav .btn { flex: none; padding: 5px 9px; font-size: 11.5px; }
 .layers-list { display: flex; flex-direction: column; gap: 4px; }
+.preview-objects { color: var(--brand) !important; font-weight: 600; margin-top: 2px; }
 .layer-row { display: flex; align-items: center; gap: 1px; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 3px 5px; background: var(--paper); }
 .layer-row.on { border-color: var(--brand); background: var(--brand-soft); }
 .layer-name { flex: 1; display: flex; align-items: center; gap: 7px; background: none; border: 0; font-size: 12.5px; font-weight: 600; min-width: 0; padding: 5px; text-align: left; color: var(--ink); }

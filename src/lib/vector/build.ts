@@ -18,6 +18,8 @@ export interface BuildOptions {
   /** Layer name prefix, usually the asset title. */
   prefix?: string;
   opacity?: number;
+  /** Drop a full-bleed backdrop so borders can sit over an existing page. */
+  omitBackground?: boolean;
 }
 
 export interface BuiltVector {
@@ -133,8 +135,9 @@ function buildLeaf(leaf: VectorLeaf, m: Mat, scale: number, opacity: number): an
 
 /** Build editable objects for an authored SVG, centred at (x, y). */
 export function buildVectorObjects(svg: string, opts: BuildOptions = {}): BuiltVector {
-  const parsed = parseVectorSvg(svg);
-  const box = leavesBox(parsed.leaves);
+  const parsed = parseVectorSvg(svg, { omitBackground: opts.omitBackground });
+  const leaves = parsed.leaves;
+  const box = leavesBox(leaves);
   let scale = opts.width && opts.width > 0 ? opts.width / box.w : 1;
   if (opts.maxHeight && box.h * scale > opts.maxHeight) scale = opts.maxHeight / box.h;
   const destX = opts.x ?? box.x + box.w / 2;
@@ -146,7 +149,7 @@ export function buildVectorObjects(svg: string, opts: BuildOptions = {}): BuiltV
   const m: Mat = [scale, 0, 0, scale, tx, ty];
   const opacity = opts.opacity ?? 1;
   const objects: any[] = [];
-  for (const leaf of parsed.leaves) {
+  for (const leaf of leaves) {
     const built = buildLeaf(leaf, m, scale, opacity);
     if (!built) continue;
     if (opts.prefix) built.set({ name: `${opts.prefix} / ${leaf.name}` });

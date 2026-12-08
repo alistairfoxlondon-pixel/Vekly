@@ -53,6 +53,7 @@ click(mini);
 await wait(1200);
 out.previewDialog = !!q('.preview-dialog');
 out.previewHasSvg = !!q('.preview-svg svg');
+out.previewObjectsCopy = q('.preview-objects')?.textContent?.trim() || '';
 click([ ...qa('.preview-actions .btn') ].find((b) => b.textContent.trim() === 'Use template'));
 await wait(2200);
 const cv = window.__veklyCanvas;
@@ -66,6 +67,41 @@ out.backgroundObjects = objects.filter((o) => o.name === 'Background').length;
 out.distinctNames = new Set(objects.map((o) => o.name)).size;
 out.types = objects.reduce((acc, o) => { acc[o.type] = (acc[o.type] || 0) + 1; return acc; }, {});
 out.largestGroup = objects.reduce((max, o) => Math.max(max, o.type === 'group' ? (o._objects || []).length : 0), 0);
+
+// 1b. The element library can walk millions of entries, not just the first page.
+click(qa('.rail-btn').find((b) => b.textContent.includes('Elements')));
+await wait(500);
+const firstSet = qa('.lib-tile').slice(0, 2).map((n) => n.getAttribute('aria-label'));
+out.libFamilyChips = qa('.chip-row .chip').length;
+out.libNote = q('.panel-note')?.textContent?.trim() || '';
+const nextSet = qa('.lib-nav .icon-btn')[1];
+out.libNav = !!nextSet;
+out.libNavButtons = qa('.lib-nav .icon-btn').length;
+if (nextSet) click(nextSet);
+await wait(400);
+const secondSet = qa('.lib-tile').slice(0, 2).map((n) => n.getAttribute('aria-label'));
+out.libAdvanced = firstSet.join('|') !== secondSet.join('|');
+out.libSetLabel = q('.lib-nav span')?.textContent?.trim() || '';
+if (q('.lib-nav .btn')) click(q('.lib-nav .btn'));
+await wait(400);
+out.libShuffled = qa('.lib-tile').slice(0, 2).map((n) => n.getAttribute('aria-label')).join('|') !== secondSet.join('|');
+
+// 1c. Frames are one click away in Elements and arrive as border pieces only.
+const beforeFrames = mine().length;
+out.frameTiles = qa('.frame-tile').length;
+if (qa('.frame-tile').length) {
+  click(qa('.frame-tile')[0]);
+  await wait(700);
+  const afterFrames = mine();
+  out.frameInserted = afterFrames.length - beforeFrames;
+  const added = afterFrames.slice(beforeFrames);
+  out.frameNames = [...new Set(added.map((o) => o.name))].slice(0, 4);
+  out.frameNoBackdrop = !added.some((o) => {
+    const b = o.getBoundingRect();
+    return b.width > 700 && b.height > 900 && !o.stroke;
+  });
+  out.frameHasRules = added.some((o) => String(o.name || '').includes('rule'));
+}
 
 // 2. A frame rule can be recoloured without touching its neighbours.
 const outer = objects.find((o) => String(o.name || '').includes('Outer rule'));
@@ -95,6 +131,29 @@ if (targetRow) {
   out.selectionIsSingle = activeObject?.type !== 'activeselection';
 } else {
   out.layerSelectWorks = false;
+}
+
+// 3b. The colour chip recolours the stroke of a rule, not an invisible fill.
+const innerRow = qa('.layer-row').find((r) => String(r.textContent || '').includes('Inner rule'));
+if (innerRow) {
+  click(innerRow.querySelector('.layer-name'));
+  await wait(250);
+}
+const chip = q('.context-bar .color-chip input');
+if (chip && innerRow) {
+  const outerBefore = objects.find((o) => String(o.name || '').includes('Outer rule'))?.stroke;
+  const setColour = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+  setColour.call(chip, '#00ff00');
+  chip.dispatchEvent(new window.Event('input', { bubbles: true }));
+  chip.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await wait(250);
+  const nowActive = cv.getActiveObject();
+  out.chipTarget = nowActive?.name;
+  out.chipRecoloursStroke = nowActive?.stroke === '#00ff00';
+  out.chipAddsNoFill = !nowActive?.fill || nowActive?.fill === '' || nowActive?.fill === 'none';
+  out.chipLeavesNeighbour = objects.find((o) => String(o.name || '').includes('Outer rule'))?.stroke === outerBefore;
+} else {
+  out.chipRecoloursStroke = 'no chip';
 }
 
 // 4. Selecting a corner block and moving it leaves the other three in place.

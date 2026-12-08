@@ -277,7 +277,7 @@ const labelFor = (el: Element, fallback: string): string => {
 };
 
 /** Parse an authored SVG into independent primitives with baked transforms. */
-export function parseVectorSvg(svg: string): ParsedVector {
+export function parseVectorSvg(svg: string, opts: { omitBackground?: boolean } = {}): ParsedVector {
   const clean = arcsToCubic(svg);
   const doc = new DOMParser().parseFromString(clean, 'image/svg+xml');
   const root = doc.documentElement;
@@ -411,6 +411,15 @@ export function parseVectorSvg(svg: string): ParsedVector {
   const width = Number(root.getAttribute('width')) || (viewBox.length === 4 ? viewBox[2] : 0) || 100;
   const height = Number(root.getAttribute('height')) || (viewBox.length === 4 ? viewBox[3] : 0) || 100;
   Array.from(root.children).forEach((child) => walk(child, matId(), []));
+
+  if (opts.omitBackground && leaves.length > 1) {
+    const full = leavesBox(leaves);
+    const kept = leaves.filter((leaf) => {
+      const b = leafBox(leaf);
+      return !(b.w >= full.w * 0.95 && b.h >= full.h * 0.95 && !leaf.stroke);
+    });
+    if (kept.length) leaves.splice(0, leaves.length, ...kept);
+  }
 
   // Distinct, stable layer names: repeated parts get an index suffix.
   const counts = new Map<string, number>();
