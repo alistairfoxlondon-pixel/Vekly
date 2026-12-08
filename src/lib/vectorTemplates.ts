@@ -140,24 +140,6 @@ function star(cx: number, cy: number, points: number, outer: number, inner: numb
   return `<polygon points="${pts.join(' ')}" fill="${fill}"/>`;
 }
 
-/** Two mirrored laurel branches hugging a circle. */
-function laurel(cx: number, cy: number, r: number, color: string, leaves = 7): string {
-  const branch = (dir: 1 | -1) => {
-    const parts: string[] = [];
-    for (let i = 0; i < leaves; i += 1) {
-      const t = i / (leaves - 1);
-      const a = (-36 + t * 72) * (Math.PI / 180);
-      const x = cx + dir * (r * Math.sin(a) + 6 * t);
-      const y = cy + r * Math.cos(a) * 0.94 - 10 * t;
-      const size = 26 - 9 * t;
-      const rot = dir * (-30 + t * 58);
-      parts.push(`<ellipse cx="${n(x)}" cy="${n(y)}" rx="${n(size)}" ry="${n(size * 0.42)}" fill="${color}" transform="rotate(${n(rot)} ${n(x)} ${n(y)})"/>`);
-    }
-    return parts.join('');
-  };
-  return branch(1) + branch(-1);
-}
-
 /* ------------------------------------------------------------------- motifs */
 
 /**
@@ -460,7 +442,7 @@ function pattern(kind: PatternKind, p: Palette, id: string): string {
 
 /* -------------------------------------------------------------------- frames */
 
-type FrameKind = 'deco' | 'rule' | 'arch' | 'laurel' | 'scallop';
+type FrameKind = 'deco' | 'rule' | 'arch' | 'oval' | 'scallop';
 
 function frame(kind: FrameKind, p: Palette, id: string): string {
   const w = 1200;
@@ -500,14 +482,13 @@ function frame(kind: FrameKind, p: Palette, id: string): string {
       <circle cx="${w / 2}" cy="196" r="9" fill="${p.accent}"/>
       <path d="M${w / 2 - 60} 196h-70M${w / 2 + 60} 196h70" ${stroke(p.accent, 2.4)}/>`);
   }
-  if (kind === 'laurel') {
+  if (kind === 'oval') {
     return common(`
-      <rect x="96" y="96" width="${w - 192}" height="${h - 192}" fill="none" stroke="${p.ink}" stroke-width="3"/>
-      <g transform="translate(${w / 2} ${h / 2})">
-        ${laurel(0, 0, 470, p.ink, 8)}
-        <path d="M0-470v-40M0 470v40" ${stroke(p.accent, 3)}/>
-      </g>
-      <circle cx="${w / 2}" cy="${h / 2}" r="352" fill="none" stroke="${p.accent}" stroke-width="1.6"/>`);
+      <ellipse cx="${w / 2}" cy="${h / 2}" rx="440" ry="690" fill="none" stroke="${p.ink}" stroke-width="4"/>
+      <ellipse cx="${w / 2}" cy="${h / 2}" rx="410" ry="660" fill="none" stroke="${p.accent}" stroke-width="1.6"/>
+      ${[[w / 2, 110], [w / 2, h - 110], [148, h / 2], [w - 148, h / 2]].map(([x, y]) =>
+        `<rect x="${x - 9}" y="${y - 9}" width="18" height="18" transform="rotate(45 ${x} ${y})" fill="${p.accent}"/>`).join('')}
+      <path d="M${w / 2 - 70} 110h-60M${w / 2 + 70} 110h60M${w / 2 - 70} ${h - 110}h-60M${w / 2 + 70} ${h - 110}h60" ${stroke(p.ink, 1.6)}/>`);
   }
   return common(`
     <defs><pattern id="${id}" width="120" height="120" patternUnits="userSpaceOnUse">
@@ -637,7 +618,7 @@ function ribbon(kind: RibbonKind, p: Palette, id: string): string {
 
 /* --------------------------------------------------------------------- awards */
 
-function award(kind: 'rosette' | 'medal' | 'laurel' | 'laurelCircle', p: Palette, id: string): string {
+function award(kind: 'rosette' | 'medal' | 'crest' | 'seal', p: Palette, id: string): string {
   const w = 1200;
   const h = 1200;
   const head = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${p.bg}"/>`;
@@ -660,13 +641,20 @@ function award(kind: 'rosette' | 'medal' | 'laurel' | 'laurelCircle', p: Palette
       ${star(600, 620, 5, 110, 46, p.ink)}
       <text x="600" y="830" font-family="${SANS}" font-size="28" font-weight="700" letter-spacing="12" fill="${p.ink}" text-anchor="middle">GOLD</text>`;
   }
-  if (kind === 'laurel') {
+  if (kind === 'crest') {
+    const ticks = Array.from({ length: 48 }, (_, i) => {
+      const a = (i * 7.5) * (Math.PI / 180);
+      const r1 = 404;
+      const r2 = i % 4 === 0 ? 372 : 386;
+      return `<path d="M${n(600 + r1 * Math.cos(a))} ${n(600 + r1 * Math.sin(a))}L${n(600 + r2 * Math.cos(a))} ${n(600 + r2 * Math.sin(a))}" ${stroke(p.accent, 2.4)}/>`;
+    }).join('');
     return `${head}
-      <g transform="translate(600 640)">${laurel(0, 0, 380, p.ink, 9)}</g>
-      <circle cx="600" cy="640" r="300" fill="none" stroke="${p.accent}" stroke-width="2"/>
-      <text x="600" y="600" font-family="${SERIF}" font-size="120" font-weight="700" fill="${p.ink}" text-anchor="middle">NO. 1</text>
-      ${rule(p, 680, 300)}
-      <text x="600" y="760" font-family="${SANS}" font-size="26" font-weight="600" letter-spacing="14" fill="${p.ink}" text-anchor="middle" opacity=".75">BEST DESIGN</text>`;
+    <circle cx="600" cy="600" r="420" ${stroke(p.ink, 5)}/>
+    ${ticks}
+    <circle cx="600" cy="600" r="330" fill="none" stroke="${p.ink}" stroke-width="2"/>
+    <text x="600" y="600" font-family="${SERIF}" font-size="150" font-weight="700" fill="${p.ink}" text-anchor="middle" dominant-baseline="central">NO.1</text>
+    ${rule(p, 700, 240)}
+    <text x="600" y="760" font-family="${SANS}" font-size="26" font-weight="600" letter-spacing="13" fill="${p.accent}" text-anchor="middle">BEST DESIGN</text>`;
   }
   return `${head}
     <circle cx="600" cy="600" r="420" fill="none" stroke="${p.ink}" stroke-width="6"/>
@@ -783,7 +771,7 @@ const PATTERN_LABELS: Record<PatternKind, string> = {
 };
 
 (Object.keys(PATTERN_LABELS) as PatternKind[]).forEach((kind) => {
-  PALETTES.slice(0, 5).forEach((p) => {
+  PALETTES.forEach((p) => {
     RECIPES.push({
       id: `v-pattern-${kind}-${p.name.toLowerCase()}`,
       title: `${PATTERN_LABELS[kind]} ${p.name}`,
@@ -795,10 +783,10 @@ const PATTERN_LABELS: Record<PatternKind, string> = {
   });
 });
 
-const FRAME_LABELS: Record<FrameKind, string> = { deco: 'Art Deco Frame', rule: 'Classic Border', arch: 'Arch Frame', laurel: 'Laurel Frame', scallop: 'Scallop Border' };
+const FRAME_LABELS: Record<FrameKind, string> = { deco: 'Art Deco Frame', rule: 'Classic Border', arch: 'Arch Frame', oval: 'Oval Frame', scallop: 'Scallop Border' };
 
 (Object.keys(FRAME_LABELS) as FrameKind[]).forEach((kind) => {
-  PALETTES.slice(0, 4).forEach((p) => {
+  PALETTES.forEach((p) => {
     RECIPES.push({
       id: `v-frame-${kind}-${p.name.toLowerCase()}`,
       title: `${FRAME_LABELS[kind]} ${p.name}`,
@@ -813,7 +801,7 @@ const FRAME_LABELS: Record<FrameKind, string> = { deco: 'Art Deco Frame', rule: 
 const LABEL_LABELS: Record<LabelKind, string> = { tag: 'Hang Tag', apothecary: 'Apothecary Label', jar: 'Jar Label', price: 'Price Label', swing: 'Swing Tag' };
 
 (Object.keys(LABEL_LABELS) as LabelKind[]).forEach((kind) => {
-  PALETTES.slice(0, 4).forEach((p) => {
+  PALETTES.forEach((p) => {
     RECIPES.push({
       id: `v-label-${kind}-${p.name.toLowerCase()}`,
       title: `${LABEL_LABELS[kind]} ${p.name}`,
@@ -828,7 +816,7 @@ const LABEL_LABELS: Record<LabelKind, string> = { tag: 'Hang Tag', apothecary: '
 const RIBBON_LABELS: Record<RibbonKind, string> = { folded: 'Folded Banner', scroll: 'Scroll Banner', flags: 'Bunting Flags', rosette: 'Rosette Badge' };
 
 (Object.keys(RIBBON_LABELS) as RibbonKind[]).forEach((kind) => {
-  PALETTES.slice(0, 4).forEach((p) => {
+  PALETTES.forEach((p) => {
     RECIPES.push({
       id: `v-ribbon-${kind}-${p.name.toLowerCase()}`,
       title: `${RIBBON_LABELS[kind]} ${p.name}`,
@@ -840,10 +828,10 @@ const RIBBON_LABELS: Record<RibbonKind, string> = { folded: 'Folded Banner', scr
   });
 });
 
-const AWARD_LABELS = { rosette: 'Rosette Award', medal: 'Gold Medal', laurel: 'Laurel Award', laurelCircle: 'Certificate Seal' } as const;
+const AWARD_LABELS = { rosette: 'Rosette Award', medal: 'Gold Medal', crest: 'Crest Award', seal: 'Certificate Seal' } as const;
 
 (Object.keys(AWARD_LABELS) as (keyof typeof AWARD_LABELS)[]).forEach((kind) => {
-  PALETTES.slice(0, 4).forEach((p) => {
+  PALETTES.forEach((p) => {
     RECIPES.push({
       id: `v-award-${kind}-${p.name.toLowerCase()}`,
       title: `${AWARD_LABELS[kind]} ${p.name}`,

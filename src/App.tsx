@@ -19,7 +19,6 @@ import {
 } from './lib/catalog';
 import { ELEMENT_LIBRARY_SIZE, LIBRARY_FAMILIES, PER_FAMILY, elementAt, libraryPage, searchLibrary } from './lib/elementLibrary';
 import { HOLIDAY_ELEMENTS, HOLIDAY_TEMPLATES } from './lib/holiday';
-import { inspectHolidayLibrary, inspectHolidayTemplates } from './lib/assetQuality';
 import { searchElementCatalog } from './lib/assetSearch';
 import { buildTemplatePreview, type PreviewArtwork } from './lib/templatePreview';
 import { templateThumbSvg } from './lib/templateThumb';
@@ -37,7 +36,6 @@ const ACCENT = '#7C3AED';
 /** Rendered tiles per panel visit — keeps the DOM light on a six-figure library. */
 const ELEMENT_RENDER_CAP = 216;
 const ELEMENT_SEARCH_CAP = 240;
-const HOME_TEMPLATE_CAP = 96;
 const PANEL_TEMPLATE_CAP = 72;
 
 function hexLuminance(hex: string): number {
@@ -165,7 +163,7 @@ export default function App() {
   const [previewSpec, setPreviewSpec] = useState<TemplateSpec | null>(null);
   const [previewVector, setPreviewVector] = useState<VectorTemplate | null>(null);
   const [vectorFamily, setVectorFamily] = useState<'All' | VectorTemplate['family']>('All');
-  const [vectorCount, setVectorCount] = useState(24);
+  const [vectorCount, setVectorCount] = useState(18);
   const [iconGroup, setIconGroup] = useState<string>('All');
   const [elementPreview, setElementPreview] = useState<{ id: string; label: string; svg: string } | null>(null);
   const [elementPreviewBg, setElementPreviewBg] = useState<'checker' | 'light' | 'dark'>('checker');
@@ -202,8 +200,6 @@ export default function App() {
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const [homeQuery, setHomeQuery] = useState('');
-  const [homeKind, setHomeKind] = useState('All');
-  const [homeCount, setHomeCount] = useState(24);
   const [panelQuery, setPanelQuery] = useState('');
   const [panelKind, setPanelKind] = useState('All');
   const [panelCount, setPanelCount] = useState(24);
@@ -244,8 +240,6 @@ export default function App() {
   const projectIdRef = useRef(uid());
   const fileRef = useRef<HTMLInputElement>(null);
   const bgBackgrounds = useMemo(() => Array.from({ length: 6 }, (_, i) => proceduralBackground(720, 720, `bg-${bgSeed}-${i}`)), [bgSeed]);
-  const holidayAssetChecks = useMemo(() => inspectHolidayLibrary(HOLIDAY_ELEMENTS), []);
-  const holidayTemplateChecks = useMemo(() => inspectHolidayTemplates(HOLIDAY_TEMPLATES), []);
   useEffect(() => () => { if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current); }, []);
 
   const bump = () => setTick((t) => t + 1);
@@ -788,7 +782,6 @@ export default function App() {
     return libraryPage(libFamily, 0, shownElements);
   }, [libFamily, shownElements]);
   const panelTemplates = useMemo(() => searchTemplates(deferredPanelQuery, panelKind, 0, panelCount), [deferredPanelQuery, panelKind, panelCount]);
-  const homeTemplates = useMemo(() => searchTemplates(deferredHomeQuery, homeKind, 0, homeCount), [deferredHomeQuery, homeKind, homeCount]);
   const filteredFonts = useMemo(() => {
     const query = fontQuery.trim().toLowerCase();
     const list = fontFamiliesIn(fontCat);
@@ -996,7 +989,7 @@ export default function App() {
             <div className="hero-search">
               <input
                 value={homeQuery}
-                onChange={(e) => { setHomeQuery(e.target.value); setVectorCount(24); }}
+                onChange={(e) => { setHomeQuery(e.target.value); setVectorCount(18); }}
                 placeholder="Search templates"
                 aria-label="Search templates"
               />
@@ -1019,7 +1012,7 @@ export default function App() {
           </div>
           <div className="chip-row">
             {(['All', ...VECTOR_FAMILIES] as const).map((f) => (
-              <button key={f} className={`chip ${vectorFamily === f ? 'on' : ''}`} aria-pressed={vectorFamily === f} onClick={() => { setVectorFamily(f); setVectorCount(24); }}>{f}</button>
+              <button key={f} className={`chip ${vectorFamily === f ? 'on' : ''}`} aria-pressed={vectorFamily === f} onClick={() => { setVectorFamily(f); setVectorCount(18); }}>{f}</button>
             ))}
           </div>
           {vectors.length === 0 && <div className="empty-state">No matches</div>}
@@ -1033,7 +1026,7 @@ export default function App() {
           </div>
           {vectors.length > vectorCount && (
             <div className="section-more">
-              <button className="btn ghost" onClick={() => setVectorCount((v) => v + 24)}>Show more</button>
+              <button className="btn ghost" onClick={() => setVectorCount((v) => v + 18)}>Show more</button>
             </div>
           )}
         </section>
@@ -1130,7 +1123,7 @@ export default function App() {
       {/* Header */}
       <header className="topbar">
         <button className="logo-btn" title="Back to library" onClick={() => { if (persistProject()) setView('home'); }}>
-          <VeklyMark size={26} /><span className="logo-word">Vekly</span>
+          <span className="brand-mark"><VeklyMark size={26} /></span><span className="logo-word">Vekly</span>
         </button>
         <span className="topbar-divider" />
         <div className="topbar-group">
@@ -1147,7 +1140,7 @@ export default function App() {
         <button className="btn ghost topbar-save" onClick={() => { persistProject(); }}><Save size={15} /> <span>Save</span></button>
         <button className="icon-btn" title="Present full screen" aria-label="Present full screen" onClick={() => wrapRef.current?.requestFullscreen().catch(() => undefined)}><Maximize2 size={16} /></button>
         <div className="export-wrap">
-          <button className="btn gradient" onClick={() => setExportOpen((o) => !o)}><Download size={15} /> <span>Export</span> <ChevronDown size={14} /></button>
+          <button className="btn primary" onClick={() => setExportOpen((o) => !o)}><Download size={15} /> <span>Export</span> <ChevronDown size={14} /></button>
           {exportOpen && (
             <div className="export-menu">
               <div className="export-scale">Size
