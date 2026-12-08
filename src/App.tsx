@@ -803,6 +803,15 @@ export default function App() {
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  async function copyVector(t: VectorTemplate) {
+    try {
+      await navigator.clipboard.writeText(vectorSvg(t.id));
+      showToast('SVG copied');
+    } catch {
+      downloadVector(t);
+      showToast('SVG downloaded');
+    }
+  }
   function openVector(t: VectorTemplate) {
     pendingVectorRef.current = t;
     pendingRef.current = { kind: 'blank', w: t.w, h: t.h, label: t.title };
@@ -935,6 +944,11 @@ export default function App() {
     </div>
   </div>;
   const vectorBrowse = useMemo(() => VECTOR_TEMPLATES.filter((t) => vectorFamily === 'All' || t.family === vectorFamily), [vectorFamily]);
+  const applyVector = (t: VectorTemplate) => {
+    setPreviewVector(null);
+    if (view === 'home') { openVector(t); return; }
+    void addSvgString(vectorSvg(t.id), Math.min(designRef.current.w, designRef.current.h) * 0.9, designRef.current.w / 2, designRef.current.h / 2, t.title).then((o) => { if (o) pushHistory(); });
+  };
   const stepVector = (delta: number) => {
     if (!previewVector || vectorBrowse.length === 0) return;
     const index = vectorBrowse.findIndex((t) => t.id === previewVector.id);
@@ -946,6 +960,7 @@ export default function App() {
     if (!previewVector) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { setPreviewVector(null); return; }
+      if (event.key === 'Enter') { event.preventDefault(); applyVector(previewVector); return; }
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       event.preventDefault();
       const index = vectorBrowse.findIndex((t) => t.id === previewVector.id);
@@ -967,9 +982,10 @@ export default function App() {
         <div className="vector-dialog-actions">
           <button className="icon-btn" aria-label="Previous design" onClick={() => stepVector(-1)}><ChevronLeft size={18} /></button>
           <button className="icon-btn" aria-label="Next design" onClick={() => stepVector(1)}><ChevronRight size={18} /></button>
+          <button className="icon-btn" aria-label="Copy SVG" onClick={() => void copyVector(previewVector)}><Copy size={17} /></button>
           <button className="btn ghost" onClick={() => downloadVector(previewVector)}>SVG</button>
           <button className="btn ghost" onClick={() => setPreviewVector(null)}>Close</button>
-          <button className="btn primary" onClick={() => { const t = previewVector; setPreviewVector(null); if (view === 'home') openVector(t); else void addSvgString(vectorSvg(t.id), Math.min(designRef.current.w, designRef.current.h) * 0.9, designRef.current.w / 2, designRef.current.h / 2, t.title).then((o) => { if (o) pushHistory(); }); }}>Use</button>
+          <button className="btn primary" onClick={() => applyVector(previewVector)}>Use</button>
         </div>
       </div>
     </div>
