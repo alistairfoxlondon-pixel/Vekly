@@ -9,7 +9,7 @@ but the palette, mark, home page and editor chrome are Vekly's own.
 
 `VeklyMark` (in `src/App.tsx`) is a 40×40 rounded tile filled with the brand gradient, carrying a
 single white geometric **V** drawn as one stroked polyline (`M11.6 12.2 20 28.2l8.4-16`, 4.1 stroke,
-round joins). It renders at any size from 20px (favicon) to 44px (home header) because the geometry is
+round joins). The gradient id is derived from `useId()` so multiple marks on one page never collide. It renders at any size from 20px (favicon) to 44px (home header) because the geometry is
 proportional. `index.html` ships the same geometry as an inline SVG data-URI favicon and
 `apple-touch-icon`, with `theme-color` set to the gradient's violet end.
 

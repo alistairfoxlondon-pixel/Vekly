@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Canvas, Rect, Circle, Ellipse, Triangle, Line, Polygon, Path, Textbox, FabricImage, PencilBrush, Group,
   loadSVGFromString, util as fabricUtil,
@@ -88,16 +88,17 @@ function TemplatePreview({ spec, h = 168, fontEpoch = 0 }: { spec: TemplateSpec;
 }
 
 
-/** Vekly brand mark: gradient tile, single-stroke V, spark. */
+/** Vekly brand mark: gradient tile with a single white geometric V. */
 function VeklyMark({ size = 32, radius = 11 }: { size?: number; radius?: number }) {
+  const gid = `vk-brand-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" focusable="false">
       <defs>
-        <linearGradient id="vk-brand" x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+        <linearGradient id={gid} x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
           <stop stopColor="#7d2ae8" /><stop offset="1" stopColor="#00c4cc" />
         </linearGradient>
       </defs>
-      <rect width="40" height="40" rx={radius} fill="url(#vk-brand)" />
+      <rect width="40" height="40" rx={radius} fill={`url(#${gid})`} />
       <path d="M11.6 12.2 20 28.2l8.4-16" fill="none" stroke="#fff" strokeWidth="4.1" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
