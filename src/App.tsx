@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Canvas, Rect, Circle, Ellipse, Triangle, Line, Polygon, Path, Textbox, FabricImage, PencilBrush, Group,
   loadSVGFromString, util as fabricUtil,
@@ -12,11 +12,15 @@ import {
   SendToBack,
 } from 'lucide-react';
 import {
-  CATEGORIES, FONTS, GENERATED_ELEMENT_COUNT, GENERATED_FAMILIES, GOOGLE_FONTS, HALLOWEEN_FAMILIES, MOTIFS, PALETTES, PALETTE_COUNT, SYSTEM_FONTS, TEMPLATE_COUNT, TEMPLATE_KINDS,
-  assetSvg, ensureFontLoaded, getAsset, getFamilyElement, getGeneratedElement, getHalloweenFamilyElement, getPalette, getTemplate, preloadFontPreviews, rngFor, searchTemplates,
+  CATEGORIES, FONTS, GOOGLE_FONTS, MOTIFS, PALETTES, SYSTEM_FONTS, TEMPLATE_KINDS,
+  assetSvg, ensureFontLoaded, getAsset, getGeneratedElement, getPalette, hasMoreTemplateResults, preloadFontPreviews, rngFor, searchTemplates,
   type AssetSpec, type TemplateKind, type TemplateSpec,
 } from './lib/catalog';
 import { HOLIDAY_ELEMENTS, HOLIDAY_TEMPLATES } from './lib/holiday';
+import { inspectHolidayLibrary, inspectHolidayTemplates } from './lib/assetQuality';
+import { searchElementCatalog } from './lib/assetSearch';
+import { createTemplatePreviewUrl } from './lib/templatePreview';
+import { sanitizeSvgForImport, svgDataUrlToText, svgTextToDataUrl } from './lib/svgSafety';
 import { generateAiBackground, proceduralBackground, removeBackgroundAI, srcToDataURL, upscaleAI } from './lib/ai';
 import { exportAI, exportEPS, exportJSON, exportPDF, exportPSD, exportRaster, exportSVG } from './lib/exporters';
 import { deleteProject, listProjects, saveProject, uid, type SavedProject } from './lib/projects';
@@ -51,6 +55,12 @@ const curatedTemplates: TemplateSpec[] = HOLIDAY_TEMPLATES.map((t, i) => ({
   layout: t.layout, industry: t.event, title: t.title, subtitle: t.subtitle, cta: t.cta,
   motifId: t.motif, headlineFont: 'Georgia', bodyFont: 'Arial',
 }));
+function queryMatches(query: string, ...fields: string[]): boolean {
+  const tokens = query.trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (!tokens.length) return true;
+  const searchable = fields.join(' ').toLowerCase();
+  return tokens.every((token) => searchable.includes(token));
+}
 
 function TemplatePreview({ spec, h = 168 }: { spec: TemplateSpec; h?: number }) {
   const curated = spec.index < 0 ? HOLIDAY_TEMPLATES[-spec.index - 1] : undefined;
@@ -107,8 +117,12 @@ function InfiniteLoader({ onLoadMore }: { onLoadMore: () => void }) {
 export default function App() {
   const [view, setView] = useState<'home' | 'editor'>('home');
   const [previewSpec, setPreviewSpec] = useState<TemplateSpec | null>(null);
+  const [elementPreview, setElementPreview] = useState<{ id: string; label: string; svg: string } | null>(null);
+  const [elementPreviewBg, setElementPreviewBg] = useState<'checker' | 'light' | 'dark'>('checker');
+  const [elementPreviewZoom, setElementPreviewZoom] = useState(1);
   const [previewImage, setPreviewImage] = useState('');
   const [previewError, setPreviewError] = useState(false);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const [tab, setTab] = useState<Tab>('templates');
   const [title, setTitle] = useState('Untitled design');
   const [design, setDesign] = useState({ w: 800, h: 1100 });
@@ -152,6 +166,9 @@ export default function App() {
   const [bgSeed, setBgSeed] = useState(1);
   const [upscaleScale, setUpscaleScale] = useState<2 | 4>(2);
   const [presetText, setPresetText] = useState('Your text here');
+  const deferredHomeQuery = useDeferredValue(homeQuery);
+  const deferredPanelQuery = useDeferredValue(panelQuery);
+  const deferredCatQuery = useDeferredValue(catQuery);
 
   const canvasElRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -163,14 +180,19 @@ export default function App() {
   const applyingRef = useRef(false);
   const historyRef = useRef<{ undo: string[]; redo: string[] }>({ undo: [], redo: [] });
   const historyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const pendingRef = useRef<Pending | null>(null);
   const clipboardRef = useRef<any>(null);
   const projectIdRef = useRef(uid());
   const fileRef = useRef<HTMLInputElement>(null);
   const bgBackgrounds = useMemo(() => Array.from({ length: 6 }, (_, i) => proceduralBackground(720, 720, `bg-${bgSeed}-${i}`)), [bgSeed]);
+  const holidayAssetChecks = useMemo(() => inspectHolidayLibrary(HOLIDAY_ELEMENTS), []);
+  const holidayTemplateChecks = useMemo(() => inspectHolidayTemplates(HOLIDAY_TEMPLATES), []);
+  useEffect(() => () => { if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current); }, []);
 
   const bump = () => setTick((t) => t + 1);
-  const showToast = (m: string) => { setToast(m); window.setTimeout(() => setToast(''), 3200); };
+  const showToast = (m: string) => { setToast(m); if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current); toastTimerRef.current = window.setTimeout(() => { setToast(''); toastTimerRef.current = null; }, 3200); };
+  const showElementPreview = (item: { id: string; label: string; svg: string }) => { setElementPreview(item); setElementPreviewZoom(1); setElementPreviewBg('checker'); };
   const c = () => canvasRef.current;
   const active = () => c()?.getActiveObject() ?? null;
 
@@ -249,6 +271,15 @@ export default function App() {
     group.set({ left: x, top: y, originX: 'center', originY: 'center' });
     if (size) group.scaleToWidth(size);
     return finishAdd(group);
+  }
+  async function addUpload(url: string, opts: { x?: number; y?: number } = {}) {
+    if (/^data:image\/svg\+xml(?:;|,)/i.test(url)) {
+      const sanitized = sanitizeSvgForImport(svgDataUrlToText(url));
+      if (sanitized.warnings.length) showToast(`SVG sanitized: ${sanitized.warnings.join('; ')}`);
+      const { w, h } = designRef.current;
+      return addSvgString(sanitized.svg, Math.min(w, h) * 0.5, opts.x ?? w / 2, opts.y ?? h / 2, 'Imported SVG');
+    }
+    return addImageUrl(url, opts);
   }
   async function addImageUrl(url: string, opts: { cover?: boolean; x?: number; y?: number; width?: number; name?: string } = {}) {
     const cv = c(); const { w, h } = designRef.current;
@@ -595,7 +626,7 @@ export default function App() {
   }
   async function applyPending() {
     const p = pendingRef.current; pendingRef.current = null;
-    if (!p) { await applyTemplate(getTemplate(7)); return; }
+    if (!p) { await applyBlank(800, 1100, 'Untitled design'); return; }
     if (p.kind === 'template') await applyTemplate(p.spec);
     else if (p.kind === 'blank') await applyBlank(p.w, p.h, p.label);
     else await loadProject(p.project);
@@ -679,14 +710,20 @@ export default function App() {
     if (pg) { setDesignSize(pg.w, pg.h); await loadJson(pg.json); }
     resetHistory(); bump(); setDirty(false);
   }
-  function persistProject(): SavedProject {
+  function persistProject(): SavedProject | null {
     captureCurrent();
     const saved: SavedProject = {
       id: projectIdRef.current, title: title || 'Untitled design', updated: Date.now(),
       pages: pagesRef.current.map((p) => ({ ...p })), currentPage: currentPageRef.current, uploads,
     };
-    setProjects(saveProject(saved)); setDirty(false);
-    return saved;
+    try {
+      setProjects(saveProject(saved)); setDirty(false); showToast('Saved');
+      return saved;
+    } catch (error) {
+      console.error('Project save failed', error);
+      setDirty(true); showToast('Save failed. Browser storage is full; export a project file or remove large uploads.');
+      return null;
+    }
   }
 
   /* ---------------- selection actions ---------------- */
@@ -773,13 +810,31 @@ export default function App() {
   async function handleFiles(files: FileList | null) {
     if (!files?.length) return;
     const urls: string[] = [];
-    for (const f of Array.from(files)) {
-      const url = await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.readAsDataURL(f); });
-      urls.push(url);
+    let sanitizationWarningCount = 0;
+    try {
+      for (const file of Array.from(files)) {
+        const isSvg = file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg');
+        if (isSvg) {
+          const sanitized = sanitizeSvgForImport(await file.text());
+          urls.push(svgTextToDataUrl(sanitized.svg));
+          sanitizationWarningCount += sanitized.warnings.length;
+        } else {
+          const url = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result as string);
+            reader.onerror = () => reject(reader.error ?? new Error(`Unable to read ${file.name}`));
+            reader.readAsDataURL(file);
+          });
+          urls.push(url);
+        }
+      }
+      setUploads((uploadsNow) => [...urls, ...uploadsNow]);
+      if (view === 'editor') for (const url of urls) await addUpload(url);
+      showToast(`${urls.length} added${sanitizationWarningCount ? `; removed unsafe SVG content (${sanitizationWarningCount} warnings)` : ''}`);
+    } catch (error) {
+      console.error('Import failed', error);
+      showToast(error instanceof Error ? error.message : 'Import failed. Check the file and try again.');
     }
-    setUploads((u) => [...urls, ...u]);
-    if (view === 'editor') for (const u of urls) await addImageUrl(u);
-    showToast(`${urls.length} added`);
   }
 
   /* ---------------- AI actions ---------------- */
@@ -831,7 +886,10 @@ export default function App() {
       else if (kind === 'psd') await exportPSD(cv, title);
       else if (kind === 'json') exportJSON(cv, title);
       showToast(`Exported ${kind.toUpperCase()}`);
-    } catch { showToast('Export failed'); }
+    } catch (error) {
+      console.error('Export failed', error);
+      showToast(error instanceof Error ? error.message : 'Export failed. Try SVG or project JSON.');
+    }
   }
 
   /* ---------------- drag & drop onto canvas ---------------- */
@@ -846,7 +904,7 @@ export default function App() {
       const data = JSON.parse(raw); const p = stagePoint(e);
       if (data.kind === 'asset') await addAsset(getAsset(data.cat, data.variant), p.x, p.y);
       else if (data.kind === 'gen') { const el = getGeneratedElement(data.index); await addSvgString(el.svg, Math.min(designRef.current.w, designRef.current.h) * 0.34, p.x, p.y, el.family); pushHistory(); }
-      else if (data.kind === 'upload') await addImageUrl(data.url, { x: p.x, y: p.y });
+      else if (data.kind === 'upload') await addUpload(data.url, { x: p.x, y: p.y });
       else if (data.kind === 'bg') await addImageUrl(data.url, { cover: true, name: '__bgImg' });
     } catch { /* ignore */ }
   }
@@ -863,31 +921,9 @@ export default function App() {
     const list = tokens.length ? CATEGORIES.filter((x) => { const n = x.name.toLowerCase(); return tokens.every((t) => n.includes(t)); }) : CATEGORIES;
     return list.slice(0, 120);
   }, [catPickerQuery]);
-  const elementResults = useMemo(() => {
-    const tokens = catQuery.trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-    if (!tokens.length) return null;
-    const match = (s: string) => { const low = s.toLowerCase(); return tokens.every((t) => low.includes(t)); };
-    const modes: AssetSpec['mode'][] = ['filled', 'duotone', 'outline', 'filled'];
-    const out: { svg: string; label: string }[] = HOLIDAY_ELEMENTS.filter((item) => match(item.label));
-    for (const m of MOTIFS) {
-      if (!match(`${m.label} ${m.id}`)) continue;
-      for (let v = 0; v < 4; v++) {
-        const spec: AssetSpec = { id: `search-${m.id}-${v}`, categoryIndex: 0, motifId: m.id, label: m.label, paletteIndex: (v * 37 + m.id.length * 11) % PALETTE_COUNT, mode: modes[v], rotation: 0, cluster: false };
-        out.push({ svg: assetSvg(spec), label: m.label });
-      }
-    }
-    for (const fam of GENERATED_FAMILIES) {
-      if (!match(fam)) continue;
-      for (let v = 0; v < 6; v++) { const el = getFamilyElement(fam, v); out.push({ svg: el.svg, label: el.family }); }
-    }
-    for (const fam of HALLOWEEN_FAMILIES) {
-      if (!match(fam) && !tokens.includes('halloween') && !tokens.includes('spooky')) continue;
-      for (let v = 0; v < 6; v++) { const el = getHalloweenFamilyElement(fam, v); out.push({ svg: el.svg, label: el.family }); }
-    }
-    return out;
-  }, [catQuery]);
-  const panelTemplates = useMemo(() => searchTemplates(panelQuery, panelKind, 0, panelCount), [panelQuery, panelKind, panelCount]);
-  const homeTemplates = useMemo(() => searchTemplates(homeQuery, homeKind, 0, homeCount), [homeQuery, homeKind, homeCount]);
+  const elementResults = useMemo(() => deferredCatQuery.trim() ? searchElementCatalog(deferredCatQuery) : null, [deferredCatQuery]);
+  const panelTemplates = useMemo(() => searchTemplates(deferredPanelQuery, panelKind, 0, panelCount), [deferredPanelQuery, panelKind, panelCount]);
+  const homeTemplates = useMemo(() => searchTemplates(deferredHomeQuery, homeKind, 0, homeCount), [deferredHomeQuery, homeKind, homeCount]);
   const stageObjects = useMemo(() => {
     void tick; const cv = c(); if (!cv) return [] as any[];
     return [...cv.getObjects()].reverse();
@@ -900,27 +936,50 @@ export default function App() {
   useEffect(() => {
     if (!previewSpec) return;
     let cancelled = false;
+    let canvas: Canvas | null = null;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setPreviewSpec(null); };
     window.addEventListener('keydown', onKeyDown);
     setPreviewImage(''); setPreviewError(false);
-    const canvas = new Canvas(document.createElement('canvas'), { enableRetinaScaling: false });
     void (async () => {
       try {
+        canvas = new Canvas(document.createElement('canvas'), { enableRetinaScaling: false });
         await renderTemplate(canvas, previewSpec);
-        if (!cancelled) setPreviewImage(canvas.toDataURL({ format: 'png', multiplier: Math.min(1, 900 / Math.max(previewSpec.w, previewSpec.h)) }));
+        const previewUrl = createTemplatePreviewUrl(canvas);
+        if (!cancelled) setPreviewImage(previewUrl);
       } catch (error) {
         console.error('Template preview failed', error);
         if (!cancelled) setPreviewError(true);
-      } finally { await canvas.dispose(); }
+      } finally {
+        if (canvas) await canvas.dispose();
+      }
     })();
     return () => { cancelled = true; window.removeEventListener('keydown', onKeyDown); };
-  }, [previewSpec]);
+  }, [previewSpec, previewAttempt]);
+
+  useEffect(() => {
+    if (!elementPreview) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setElementPreview(null); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [elementPreview]);
 
   const templatePreviewDialog = previewSpec && <div className="preview-overlay" onClick={() => setPreviewSpec(null)}>
     <div className="preview-dialog" role="dialog" aria-modal="true" aria-label="Template preview" onClick={(e) => e.stopPropagation()}>
       <div className="preview-heading"><div><h2>{previewSpec.title}</h2><p>{previewSpec.kind} · {previewSpec.w} × {previewSpec.h}</p></div><button className="icon-btn" aria-label="Close preview" onClick={() => setPreviewSpec(null)}><X size={20} /></button></div>
-      <div className="preview-art">{previewImage ? <img src={previewImage} alt={`Preview of ${previewSpec.title}`} /> : <p>{previewError ? 'Unable to render this template.' : 'Rendering preview…'}</p>}</div>
-      <div className="preview-actions"><button className="btn ghost" onClick={() => setPreviewSpec(null)}>Cancel</button><button className="btn primary" disabled={!previewImage} onClick={() => { const selected = previewSpec; setPreviewSpec(null); if (view === 'home') openTemplate(selected); else void applyTemplate(selected); }}>Use template</button></div>
+      <div className="preview-art">{previewImage ? <img src={previewImage} alt={`Preview of ${previewSpec.title}`} onError={() => { setPreviewImage(''); setPreviewError(true); }} /> : <p role={previewError ? 'alert' : undefined}>{previewError ? 'Unable to render this template.' : 'Rendering preview…'}</p>}</div>
+      <div className="preview-actions">{previewError && <button className="btn ghost" onClick={() => setPreviewAttempt((attempt) => attempt + 1)}>Retry preview</button>}<button className="btn ghost" onClick={() => setPreviewSpec(null)}>Cancel</button><button className="btn primary" disabled={!previewImage} onClick={() => { const selected = previewSpec; setPreviewSpec(null); if (view === 'home') openTemplate(selected); else void applyTemplate(selected); }}>Use template</button></div>
+    </div>
+  </div>;
+  const elementPreviewDialog = elementPreview && <div className="preview-overlay" onClick={() => setElementPreview(null)}>
+    <div className="preview-dialog element-preview-dialog" role="dialog" aria-modal="true" aria-label={`${elementPreview.label} vector preview`} onClick={(e) => e.stopPropagation()}>
+      <div className="preview-heading"><div><h2>{elementPreview.label}</h2><p>SVG source preview · scalable vector · individual shapes remain editable after insertion</p></div><button className="icon-btn" aria-label="Close preview" onClick={() => setElementPreview(null)}><X size={20} /></button></div>
+      <div className="element-preview-controls">
+        <label>Canvas <select value={elementPreviewBg} onChange={(e) => setElementPreviewBg(e.target.value as typeof elementPreviewBg)}><option value="checker">Transparent checker</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label>Zoom <input aria-label="Preview zoom" type="range" min={50} max={200} value={elementPreviewZoom * 100} onChange={(e) => setElementPreviewZoom(+e.target.value / 100)} /></label>
+      </div>
+      <div className={`element-preview-stage ${elementPreviewBg}`}><div style={{ transform: `scale(${elementPreviewZoom})` }} dangerouslySetInnerHTML={{ __html: elementPreview.svg }} /></div>
+      <p className="element-preview-disclosure">Source SVG preview. Human originality, cultural and licensing review pending.</p>
+      <div className="preview-actions"><button className="btn ghost" onClick={() => setElementPreview(null)}>Close</button><button className="btn primary" onClick={() => { const selected = elementPreview; setElementPreview(null); void addSvgString(selected.svg, Math.min(designRef.current.w, designRef.current.h) * 0.3, designRef.current.w / 2, designRef.current.h / 2, selected.label).then((obj) => { if (obj) pushHistory(); }); }}>Add editable element</button></div>
     </div>
   </div>;
 
@@ -931,12 +990,12 @@ export default function App() {
         <header className="home-nav">
           <div className="logo"><span className="logo-mark">V</span> Vekly</div>
           <div className="home-nav-actions">
-            <button className="btn primary" onClick={() => openTemplate(getTemplate(7))}><Plus size={16} /> New design</button>
+            <button className="btn primary" onClick={() => openBlank(800, 1100, 'Untitled design')}><Plus size={16} /> New design</button>
           </div>
         </header>
         <section className="hero">
           <h1>What are you making<br />today?</h1>
-          <p className="hero-sub">Posters, logos, social posts and more. Export as SVG, EPS, AI or PSD.</p>
+          <p className="hero-sub">Create posters, logos and social graphics. Preview templates before editing.</p>
           <div className="hero-sizes">
             {([['Poster', 800, 1100], ['Post', 1080, 1080], ['Story', 1080, 1350], ['Banner', 1600, 600], ['Logo', 800, 800], ['Slides', 1280, 720]] as const).map(([label, w, h]) => (
               <button key={label} className="size-chip" onClick={() => openBlank(w, h, label)}>{label} <span style={{ opacity: 0.55, fontWeight: 500 }}>{w}×{h}</span></button>
@@ -959,7 +1018,12 @@ export default function App() {
         <section className="home-grid-wrap">
           <div className="section-head"><h2>Holiday collection</h2></div>
           <p>Original, editable designs for seasonal events. Select a design to preview it.</p>
-          <div className="tpl-grid">{curatedTemplates.map((t) => <button key={t.index} className="tpl-card" onClick={() => setPreviewSpec(t)}><TemplatePreview spec={t} /><div className="tpl-meta"><b>{t.title}</b><span>{t.industry} · {t.kind}</span></div></button>)}</div>
+          <div className="library-audit-summary">
+            <b>{HOLIDAY_ELEMENTS.length} authored source elements · {HOLIDAY_TEMPLATES.length} curated template compositions</b>
+            <span>{holidayAssetChecks.filter((x) => x.technicalStatus === 'pass').length} / {holidayAssetChecks.length} SVGs pass structural checks · {holidayTemplateChecks.filter((x) => x.technicalStatus === 'pass').length} / {holidayTemplateChecks.length} templates pass metadata checks.</span>
+            <span>All still require visual, originality, cultural-context and licensing review. No commercial-use clearance is asserted.</span>
+          </div>
+          <div className="tpl-grid">{curatedTemplates.filter((t) => (homeKind === 'All' || t.kind === homeKind) && queryMatches(deferredHomeQuery, t.title, t.subtitle, t.cta, t.industry, t.kind, t.motifId)).map((t) => <button key={t.index} className="tpl-card" onClick={() => setPreviewSpec(t)}><TemplatePreview spec={t} /><div className="tpl-meta"><b>{t.title}</b><span>{t.industry} · {t.kind}</span></div></button>)}</div>
           <div className="section-head"><h2>Templates</h2></div><p>Select a template to preview the actual design before using it.</p>
           <div className="tpl-grid">
             {homeTemplates.map((t) => (
@@ -969,7 +1033,8 @@ export default function App() {
               </button>
             ))}
           </div>
-          <InfiniteLoader onLoadMore={() => setHomeCount((c) => c + 24)} />
+          {homeTemplates.length === 0 && <div className="panel-empty">No generated templates matched this search.</div>}
+          {hasMoreTemplateResults(deferredHomeQuery, homeKind, homeTemplates.length) && <InfiniteLoader onLoadMore={() => setHomeCount((c) => c + 24)} />}
           {projects.length > 0 && <>
             <div className="section-head"><h2>Recent</h2></div>
             <div className="recent-row">
@@ -986,6 +1051,7 @@ export default function App() {
           </>}
         </section>
         {templatePreviewDialog}
+        {elementPreviewDialog}
         {toast && <div className="toast">{toast}</div>}
       </div>
     );
@@ -1008,7 +1074,7 @@ export default function App() {
     <div className="editor">
       {/* Header */}
       <header className="topbar">
-        <button className="logo-btn" onClick={() => { persistProject(); setView('home'); }}>
+        <button className="logo-btn" onClick={() => { if (persistProject()) setView('home'); }}>
           <span className="logo-mark small">V</span><span className="logo-word">Vekly</span>
         </button>
         <div className="topbar-group">
@@ -1019,7 +1085,7 @@ export default function App() {
         </div>
         <input className="title-input" value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true); }} aria-label="Design title" />
         {dirty && <span className="save-dot" title="Unsaved" />}
-        <button className="btn ghost" onClick={() => { persistProject(); showToast('Saved'); }}><Save size={15} /> Save</button>
+        <button className="btn ghost" onClick={() => { persistProject(); }}><Save size={15} /> Save</button>
         <button className="btn ghost" title="Present" onClick={() => wrapRef.current?.requestFullscreen().catch(() => undefined)}><Maximize2 size={15} /></button>
         <div className="export-wrap">
           <button className="btn primary" onClick={() => setExportOpen((o) => !o)}><Download size={15} /> Export <ChevronDown size={14} /></button>
@@ -1028,9 +1094,10 @@ export default function App() {
               <div className="export-scale">Size
                 <select value={rasterScale} onChange={(e) => setRasterScale(+e.target.value)}><option value={1}>1×</option><option value={2}>2×</option><option value={3}>3×</option></select>
               </div>
-              {([['png', 'PNG'], ['jpg', 'JPG'], ['svg', 'SVG'], ['pdf', 'PDF'], ['ai', 'AI'], ['eps', 'EPS'], ['psd', 'PSD'], ['json', 'Project file']] as const).map(([k, label]) => (
+              {([['png', 'PNG'], ['jpg', 'JPG'], ['svg', 'SVG'], ['pdf', 'PDF'], ['ai', 'AI-compatible PDF'], ['eps', 'EPS'], ['psd', 'PSD'], ['json', 'Project file']] as const).map(([k, label]) => (
                 <button key={k} onClick={() => void doExport(k)}>{label}</button>
               ))}
+              <p className="export-note">AI export is a vector PDF payload with an .ai extension, not a native Illustrator document. EPS is rejected when unsupported objects would be lost.</p>
             </div>
           )}
         </div>
@@ -1058,7 +1125,7 @@ export default function App() {
                 <option>All</option>{Object.keys(TEMPLATE_KINDS).map((k) => <option key={k}>{k}</option>)}
               </select>
               <h4 className="panel-sub">Holiday collection</h4>
-              <div className="mini-tpl-grid">{curatedTemplates.filter((t) => (panelKind === 'All' || panelKind === t.kind) && `${t.title} ${t.industry} ${t.subtitle}`.toLowerCase().includes(panelQuery.trim().toLowerCase())).map((t) => <button key={t.index} className="mini-tpl" onClick={() => setPreviewSpec(t)}><TemplatePreview spec={t} h={124} /><span>{t.title}</span></button>)}</div>
+              <div className="mini-tpl-grid">{curatedTemplates.filter((t) => (panelKind === 'All' || panelKind === t.kind) && queryMatches(deferredPanelQuery, t.title, t.industry, t.subtitle, t.cta, t.kind, t.motifId)).map((t) => <button key={t.index} className="mini-tpl" onClick={() => setPreviewSpec(t)}><TemplatePreview spec={t} h={124} /><span>{t.title}</span></button>)}</div>
               <h4 className="panel-sub">More templates</h4>
               <div className="mini-tpl-grid">
                 {panelTemplates.map((t) => (
@@ -1067,7 +1134,8 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              <InfiniteLoader onLoadMore={() => setPanelCount((c) => c + 24)} />
+              {panelTemplates.length === 0 && <div className="panel-empty">No matching templates in the current search index.</div>}
+              {hasMoreTemplateResults(deferredPanelQuery, panelKind, panelTemplates.length) && <InfiniteLoader onLoadMore={() => setPanelCount((c) => c + 24)} />}
             </div>
           )}
           {tab === 'elements' && (
@@ -1084,19 +1152,19 @@ export default function App() {
                   <h4 className="panel-sub">Results</h4>
                   {elementResults.length === 0 && <div className="panel-empty">No elements match your search</div>}
                   <div className="asset-grid">
-                    {elementResults.slice(0, searchCount).map((r, i) => (
-                      <button key={i} className="asset-card" onClick={() => void addSvgString(r.svg, Math.min(designRef.current.w, designRef.current.h) * 0.3, designRef.current.w / 2, designRef.current.h / 2, r.label).then(() => pushHistory())}>
-                        <span dangerouslySetInnerHTML={{ __html: r.svg }} /><small>{r.label}</small>
+                    {elementResults.slice(0, searchCount).map((r) => (
+                      <button key={r.id} className="asset-card" title={`${r.kind} · ${r.category}`} onClick={() => showElementPreview({ id: r.id, label: r.label, svg: r.svg })}>
+                        <span dangerouslySetInnerHTML={{ __html: r.svg }} /><small>{r.label}</small><small className="asset-preview-hint">{r.kind}</small>
                       </button>
                     ))}
                   </div>
-                  <InfiniteLoader onLoadMore={() => setSearchCount((c) => c + 24)} />
+                  {searchCount < elementResults.length && <InfiniteLoader onLoadMore={() => setSearchCount((c) => c + 24)} />}
                 </>
               ) : (
                 <>
                   <h4 className="panel-sub">Original holiday motifs</h4>
                   <div className="asset-grid">
-                    {HOLIDAY_ELEMENTS.map((item) => <button key={item.id} className="asset-card" onClick={() => void addSvgString(item.svg, Math.min(designRef.current.w, designRef.current.h) * 0.3, designRef.current.w / 2, designRef.current.h / 2, item.label).then(() => pushHistory())}><span dangerouslySetInnerHTML={{ __html: item.svg }} /><small>{item.label}</small></button>)}
+                    {HOLIDAY_ELEMENTS.map((item) => <button key={item.id} className="asset-card" onClick={() => showElementPreview(item)}><span dangerouslySetInnerHTML={{ __html: item.svg }} /><small>{item.label}</small><small className="asset-preview-hint">Preview · inspect vector</small></button>)}
                   </div>
                   <div className="cat-picker">
                     <button className="cat-picker-btn" onClick={() => setCatPickerOpen((o) => !o)}>
@@ -1118,16 +1186,16 @@ export default function App() {
                     {Array.from({ length: assetOffset + 12 }, (_, i) => i).map((i) => {
                       const a = getAsset(catIndex, i);
                       return (
-                        <button key={a.id} className="asset-card" draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ kind: 'asset', cat: catIndex, variant: i }))} onClick={() => void addAsset(a)}>
-                          <span dangerouslySetInnerHTML={{ __html: assetSvg(a) }} /><small>{a.label}</small>
+                        <button key={a.id} className="asset-card" draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ kind: 'asset', cat: catIndex, variant: i }))} onClick={() => showElementPreview({ id: a.id, label: a.label, svg: assetSvg(a) })}>
+                          <span dangerouslySetInnerHTML={{ __html: assetSvg(a) }} /><small>{a.label}</small><small className="asset-preview-hint">Preview · inspect vector</small>
                         </button>
                       );
                     })}
                     {Array.from({ length: genOffset + 12 }, (_, i) => i).map((i) => {
                       const el = getGeneratedElement(i);
                       return (
-                        <button key={el.id} className="asset-card" draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ kind: 'gen', index: i }))} onClick={() => void addSvgString(el.svg, Math.min(designRef.current.w, designRef.current.h) * 0.34, designRef.current.w / 2, designRef.current.h / 2, el.family).then(() => pushHistory())}>
-                          <span dangerouslySetInnerHTML={{ __html: el.svg }} /><small>{el.family}</small>
+                        <button key={el.id} className="asset-card" draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ kind: 'gen', index: i }))} onClick={() => showElementPreview({ id: el.id, label: el.family, svg: el.svg })}>
+                          <span dangerouslySetInnerHTML={{ __html: el.svg }} /><small>{el.family}</small><small className="asset-preview-hint">Preview · inspect vector</small>
                         </button>
                       );
                     })}
@@ -1164,7 +1232,7 @@ export default function App() {
               {uploads.length > 0 && <h4 className="panel-sub">Files</h4>}
               <div className="upload-grid">
                 {uploads.map((u, i) => (
-                  <button key={i} className="upload-card" draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ kind: 'upload', url: u }))} onClick={() => void addImageUrl(u)}>
+                  <button key={i} className="upload-card" draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ kind: 'upload', url: u }))} onClick={() => void addUpload(u)}>
                     <img src={u} alt="" />
                   </button>
                 ))}
@@ -1190,7 +1258,7 @@ export default function App() {
               <div className="asset-grid">
                 {MOTIFS.slice(0, 12).map((m, i) => {
                   const a = getAsset(i, 5);
-                  return <button key={m.id} className="asset-card" title={m.label} onClick={() => void addAsset({ ...a, motifId: m.id })}><span dangerouslySetInnerHTML={{ __html: assetSvg({ ...a, motifId: m.id }) }} /></button>;
+                  return <button key={m.id} className="asset-card" title={m.label} onClick={() => showElementPreview({ id: `brand-${m.id}`, label: m.label, svg: assetSvg({ ...a, motifId: m.id }) })}><span dangerouslySetInnerHTML={{ __html: assetSvg({ ...a, motifId: m.id }) }} /><small className="asset-preview-hint">Preview</small></button>;
                 })}
               </div>
             </div>
@@ -1240,7 +1308,7 @@ export default function App() {
           {tab === 'projects' && (
             <div className="panel-body">
               <h3>Projects</h3>
-              <button className="btn primary wide" onClick={() => { persistProject(); showToast('Saved'); }}><Save size={15} /> Save</button>
+              <button className="btn primary wide" onClick={() => { persistProject(); }}><Save size={15} /> Save</button>
               <div className="project-list">
                 {projects.map((p) => (
                   <div key={p.id} className="project-row">
@@ -1378,6 +1446,7 @@ export default function App() {
         </section>
       </div>
       {templatePreviewDialog}
+      {elementPreviewDialog}
       {toast && <div className="toast">{toast}</div>}
       <input ref={fileRef} type="file" accept="image/*,.svg,.json" hidden onChange={(e) => {
         const f = e.target.files?.[0]; if (!f) return;

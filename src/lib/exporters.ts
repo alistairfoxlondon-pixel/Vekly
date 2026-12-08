@@ -85,30 +85,16 @@ export async function buildVectorPdf(canvas: AnyCanvas): Promise<Blob> {
   }
 }
 export async function exportAI(canvas: AnyCanvas, title: string) {
-  try {
-    const blob = await buildVectorPdf(canvas);
-    saveBlob(`${slug(title)}.ai`, blob);
-  } catch (err) {
-    // Last resort only: log loudly, then a high-resolution raster PDF payload with an .ai extension still opens in Illustrator.
-    console.error('Vector AI export failed; falling back to raster PDF payload', err);
-    const { jsPDF } = await import('jspdf');
-    const w = canvas.width || 1080, h = canvas.height || 1080;
-    const doc: any = new jsPDF({ orientation: w >= h ? 'landscape' : 'portrait', unit: 'px', format: [w, h], hotfixes: ['px_scaling'] });
-    doc.addImage(canvas.toDataURL({ format: 'png', multiplier: 3 }), 'PNG', 0, 0, w, h);
-    saveBlob(`${slug(title)}.ai`, doc.output('blob'));
-  }
+  // This is a PDF-compatible vector payload, not a native Illustrator document.
+  // Never disguise a raster fallback as an editable vector .ai file.
+  const blob = await buildVectorPdf(canvas);
+  if (blob.size < 8) throw new Error('AI-compatible vector export returned an empty file. Try SVG or project JSON.');
+  saveBlob(`${slug(title)}.ai`, blob);
 }
 export async function exportPDF(canvas: AnyCanvas, title: string) {
-  try {
-    saveBlob(`${slug(title)}.pdf`, await buildVectorPdf(canvas));
-  } catch (err) {
-    console.error('Vector PDF export failed; falling back to raster PDF', err);
-    const { jsPDF } = await import('jspdf');
-    const w = canvas.width || 1080, h = canvas.height || 1080;
-    const doc: any = new jsPDF({ orientation: w >= h ? 'landscape' : 'portrait', unit: 'px', format: [w, h], hotfixes: ['px_scaling'] });
-    doc.addImage(canvas.toDataURL({ format: 'png', multiplier: 2 }), 'PNG', 0, 0, w, h);
-    saveBlob(`${slug(title)}.pdf`, doc.output('blob'));
-  }
+  const blob = await buildVectorPdf(canvas);
+  if (blob.size < 8) throw new Error('Vector PDF export returned an empty file. Try SVG or project JSON.');
+  saveBlob(`${slug(title)}.pdf`, blob);
 }
 
 /* ---------------- EPS writer (transform-aware paths + live text) ---------------- */
@@ -122,7 +108,11 @@ function parseColor(v: string | null | undefined): [number, number, number] | nu
     return [0, 2, 4].map((i) => parseInt(hh.slice(i, i + 2), 16) / 255) as [number, number, number];
   }
   const rgb = s.match(/rgba?\(([^)]+)\)/);
-  if (rgb) return rgb[1].split(',').slice(0, 3).map((n) => Math.min(1, parseFloat(n) / (n.trim().includes('%') ? 100 : 255))) as [number, number, number];
+  if (rgb) {
+    const parts = rgb[1].split(',').map((n) => n.trim());
+    if (parts.length > 3 && Number(parts[3]) < 1) return null;
+    return parts.slice(0, 3).map((n) => Math.min(1, parseFloat(n) / (n.includes('%') ? 100 : 255))) as [number, number, number];
+  }
   const named: Record<string, [number, number, number]> = { black: [0, 0, 0], white: [1, 1, 1], red: [1, 0, 0], green: [0, 0.5, 0], blue: [0, 0, 1], gray: [0.5, 0.5, 0.5], grey: [0.5, 0.5, 0.5] };
   return named[s.toLowerCase()] ?? null;
 }
@@ -246,9 +236,44 @@ function epsFontName(family: string, bold: boolean, italic: boolean): string {
   if (italic) return base === 'Times' ? 'Times-Italic' : `${base}-Oblique`;
   return base === 'Times' ? 'Times-Roman' : base;
 }
+export function inspectEPSCompatibility(svgText: string): string[] {
+  const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+  if (doc.querySelector('parsererror')) return ['SVG markup is malformed'];
+  const issues = new Set<string>();
+  if (doc.querySelector('image')) issues.add('embedded or linked raster images');
+  if (doc.querySelector('linearGradient, radialGradient, pattern, mask, filter')) issues.add('gradients, patterns, masks, or filters');
+  if (doc.querySelector('[clip-path], [mask], [filter]')) issues.add('clipping or filter effects');
+  const allowedTags = new Set(['svg', 'g', 'defs', 'desc', 'title', 'path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline', 'line', 'text', 'tspan']);
+  for (const el of [...doc.querySelectorAll('*')]) {
+    const tag = el.tagName.toLowerCase();
+    if (!allowedTags.has(tag)) issues.add(`unsupported SVG element <${tag}>`);
+    if (el.hasAttribute('class')) issues.add('CSS classes requiring a stylesheet');
+    const styleText = el.getAttribute('style') || '';
+    const styles = Object.fromEntries(styleText.split(';').map((p) => p.split(':').map((s) => s.trim())).filter((p) => p.length === 2));
+    const opacity = el.getAttribute('opacity') ?? styles.opacity;
+    if (opacity && Number(opacity) < 1) issues.add('transparency or opacity below 100%');
+    if (styles.fill?.startsWith('url(') || el.getAttribute('fill')?.startsWith('url(')) issues.add('referenced paint servers');
+    for (const paint of [styles.fill, styles.stroke, el.getAttribute('fill'), el.getAttribute('stroke')]) {
+      if (paint && paint !== 'none' && !parseColor(paint)) issues.add(`unsupported paint color: ${paint}`);
+    }
+    if (styles['stroke-dasharray'] || el.hasAttribute('stroke-dasharray')) issues.add('dashed strokes');
+    if ((styles['stroke-linecap'] || el.getAttribute('stroke-linecap')) && (styles['stroke-linecap'] || el.getAttribute('stroke-linecap')) !== 'butt') issues.add('non-default stroke caps');
+    if ((styles['stroke-linejoin'] || el.getAttribute('stroke-linejoin')) && (styles['stroke-linejoin'] || el.getAttribute('stroke-linejoin')) !== 'miter') issues.add('non-default stroke joins');
+    if (el.tagName.toLowerCase() === 'text') {
+      const anchor = styles['text-anchor'] || el.getAttribute('text-anchor');
+      if (anchor && anchor !== 'start') issues.add('centered or right-aligned live text');
+      if ([...(el.textContent || '')].some((char) => (char.codePointAt(0) ?? 0) > 127)) issues.add('non-ASCII text that cannot be preserved by this PostScript writer');
+    }
+  }
+  return [...issues];
+}
+
 export function buildEPS(canvas: AnyCanvas): string {
   const w = Math.round(canvas.width || 1080), h = Math.round(canvas.height || 1080);
-  const doc = new DOMParser().parseFromString(canvas.toSVG() as string, 'image/svg+xml');
+  const svg = canvas.toSVG() as string;
+  const issues = inspectEPSCompatibility(svg);
+  if (issues.length) throw new Error(`EPS cannot faithfully represent ${issues.join(', ')}. Export SVG or PDF-compatible AI instead.`);
+  const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
   let body = '';
   const avgScale = (m: Mat) => (Math.hypot(m[0], m[1]) + Math.hypot(m[2], m[3])) / 2;
   const ptFor = (m: Mat) => (x: number, y: number): [number, number] => { const [X, Y] = mApply(m, x, y); return [X, h - Y]; };
