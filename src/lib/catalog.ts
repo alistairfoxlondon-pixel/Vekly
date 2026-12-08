@@ -1,20 +1,9 @@
 // Seeded creative catalog. Categories, motifs, palettes and templates are
 // generated deterministically from indexes and seeds. No giant asset files.
 
-export function hashSeed(str: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
-export function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { hashSeed, mulberry32 } from './design/rng';
+import { motifPool } from './design/industries';
+export { hashSeed, mulberry32 };
 export const rngFor = (key: string) => mulberry32(hashSeed(key));
 export const pick = <T,>(rng: () => number, arr: readonly T[]): T => arr[Math.floor(rng() * arr.length)];
 
@@ -215,13 +204,13 @@ const MOTIFS_RAW: Motif[] = [
   { id: 'bolt', label: 'Bolt', render: mk((a, b, m) => `<polygon points="58,8 22,56 44,56 36,94 78,40 54,40" ${at(a, b, m)} />`) },
   { id: 'flower', label: 'Flower', render: mk((a, b, m) => [0, 60, 120, 180, 240, 300].map((r, i) => `<ellipse cx="50" cy="26" rx="13" ry="20" transform="rotate(${r} 50 50)" ${at(a, b, m, i)} />`).join('') + `<circle cx="50" cy="50" r="12" fill="${m === 'outline' ? 'none' : b}" stroke="${a}" stroke-width="6" />`) },
   { id: 'sun', label: 'Sun', render: mk((a, b, m) => { const rays = [0, 45, 90, 135, 180, 225, 270, 315].map((r) => `<line x1="50" y1="8" x2="50" y2="24" transform="rotate(${r} 50 50)" ${lineAt(a, b, m)} />`).join(''); return rays + `<circle cx="50" cy="50" r="24" ${at(a, b, m)} />`; }) },
-  { id: 'moon', label: 'Moon', render: mk((a, b, m) => `<path d="M66 12 A38 38 0 1 0 66 88 A30 30 0 1 1 66 12 Z" ${at(a, b, m)} />`) },
+  { id: 'moon', label: 'Moon', render: mk((a, b, m) => `<path d="M66 12C45 12 28 29 28 50s17 38 38 38C58 82 52 68 52 50S58 18 66 12z" ${at(a, b, m)} /><circle cx="78" cy="34" r="3" fill="${b}" opacity=".9" /><circle cx="84" cy="58" r="2.4" fill="${b}" opacity=".8" />`) },
   { id: 'cloud', label: 'Cloud', render: mk((a, b, m) => `<circle cx="34" cy="58" r="18" ${at(a, b, m)} /><circle cx="56" cy="44" r="22" ${at(a, b, m)} /><rect x="34" y="52" width="44" height="24" rx="12" ${at(a, b, m)} />`) },
   { id: 'leaf', label: 'Leaf', render: mk((a, b, m) => `<path d="M82 18 C50 22 24 40 20 78 C58 76 80 52 82 18 Z" ${at(a, b, m)} /><path d="M28 72 C42 56 58 40 74 28" ${lineAt(b, a, m)} />`) },
   { id: 'tree', label: 'Tree', render: mk((a, b, m) => `<polygon points="50,8 78,52 22,52" ${at(a, b, m)} /><polygon points="50,34 84,76 16,76" ${at(a, b, m, 1)} /><rect x="44" y="74" width="12" height="18" ${at(a, b, m, 2)} />`) },
   { id: 'mountain', label: 'Mountains', render: mk((a, b, m) => `<polygon points="6,86 38,34 58,62 72,40 94,86" ${at(a, b, m)} /><circle cx="76" cy="24" r="10" ${at(a, b, m, 1)} />`) },
   { id: 'wave', label: 'Wave', render: mk((a, b, m) => `<path d="M6 62 C20 40 34 40 48 62 C62 84 76 84 94 58" ${lineAt(a, b, m)} /><path d="M6 38 C20 16 34 16 48 38 C62 60 76 60 94 34" ${lineAt(a, b, m, 1)} />`) },
-  { id: 'diamond', label: 'Diamond', render: mk((a, b, m) => `<polygon points="50,8 88,36 50,92 12,36" ${at(a, b, m)} /><polyline points="12,36 88,36 50,92" ${lineAt(b, a, m)} fill="none" />`) },
+  { id: 'diamond', label: 'Diamond', render: mk((a, b, m) => `<polygon points="50,8 88,36 50,92 12,36" ${at(a, b, m)} /><polyline points="12,36 88,36 50,92" ${lineAt(b, a, m)} />`) },
   { id: 'hex', label: 'Hexagon', render: mk((a, b, m) => `<polygon points="${poly(regPts(50, 50, 40, 6))}" ${at(a, b, m)} />`) },
   { id: 'arrow', label: 'Arrow', render: mk((a, b, m) => `<polygon points="14,38 60,38 60,20 90,50 60,80 60,62 14,62" ${at(a, b, m)} />`) },
   { id: 'check', label: 'Check', render: mk((a, b, m) => `<polyline points="16,54 42,78 86,24" ${lineAt(a, b, m)} />`) },
@@ -231,7 +220,7 @@ const MOTIFS_RAW: Motif[] = [
   { id: 'butterfly', label: 'Butterfly', render: mk((a, b, m) => `<ellipse cx="32" cy="36" rx="20" ry="13" transform="rotate(-28 32 36)" ${at(a, b, m)} /><ellipse cx="68" cy="36" rx="20" ry="13" transform="rotate(28 68 36)" ${at(a, b, m, 1)} /><ellipse cx="34" cy="64" rx="15" ry="10" transform="rotate(24 34 64)" ${at(a, b, m, 1)} /><ellipse cx="66" cy="64" rx="15" ry="10" transform="rotate(-24 66 64)" ${at(a, b, m)} /><rect x="46" y="28" width="8" height="46" rx="4" ${at(a, b, m, 2)} />`) },
   { id: 'paw', label: 'Paw', render: mk((a, b, m) => `<ellipse cx="50" cy="66" rx="22" ry="17" ${at(a, b, m)} /><circle cx="22" cy="44" r="8" ${at(a, b, m, 1)} /><circle cx="40" cy="32" r="9" ${at(a, b, m)} /><circle cx="62" cy="32" r="9" ${at(a, b, m, 1)} /><circle cx="79" cy="44" r="8" ${at(a, b, m)} />`) },
   { id: 'crown', label: 'Crown', render: mk((a, b, m) => `<polygon points="12,74 18,30 38,54 50,22 62,54 82,30 88,74" ${at(a, b, m)} /><circle cx="18" cy="26" r="6" ${at(a, b, m, 1)} /><circle cx="50" cy="18" r="6" ${at(a, b, m, 1)} /><circle cx="82" cy="26" r="6" ${at(a, b, m, 1)} /><rect x="14" y="78" width="72" height="8" rx="4" ${at(a, b, m, 2)} />`) },
-  { id: 'gem', label: 'Gem', render: mk((a, b, m) => `<polygon points="28,16 72,16 90,40 50,88 10,40" ${at(a, b, m)} /><polyline points="10,40 90,40 50,88" ${lineAt(b, a, m)} fill="none" /><polyline points="28,16 40,40 50,88" ${lineAt(b, a, m, 1)} fill="none" />`) },
+  { id: 'gem', label: 'Gem', render: mk((a, b, m) => `<polygon points="28,16 72,16 90,40 50,88 10,40" ${at(a, b, m)} /><polyline points="10,40 90,40 50,88" ${lineAt(b, a, m)} /><polyline points="28,16 40,40 50,88" ${lineAt(b, a, m, 1)} />`) },
   { id: 'anchor', label: 'Anchor', render: mk((a, b, m) => `<circle cx="50" cy="20" r="10" ${lineAt(a, b, m)} /><line x1="50" y1="30" x2="50" y2="84" ${lineAt(a, b, m)} /><line x1="26" y1="44" x2="74" y2="44" ${lineAt(a, b, m, 1)} /><path d="M20 60 A32 32 0 0 0 80 60" ${lineAt(a, b, m)} /><path d="M20 60 L14 72 M20 60 L32 66 M80 60 L86 72 M80 60 L68 66" ${lineAt(a, b, m, 1)} />`) },
   { id: 'umbrella', label: 'Umbrella', render: mk((a, b, m) => `<path d="M10 52 A40 36 0 0 1 90 52 C78 44 70 54 60 48 C52 43 44 54 34 48 C26 43 18 52 10 52 Z" ${at(a, b, m)} /><path d="M50 16 L50 72 A12 12 0 0 0 74 72" ${lineAt(a, b, m, 1)} />`) },
   { id: 'gift', label: 'Gift', render: mk((a, b, m) => `<rect x="18" y="38" width="64" height="52" rx="4" ${at(a, b, m)} /><rect x="12" y="24" width="76" height="16" rx="4" ${at(a, b, m, 1)} /><rect x="45" y="24" width="10" height="66" ${at(a, b, m, 2)} /><circle cx="38" cy="16" r="9" ${at(a, b, m, 1)} /><circle cx="62" cy="16" r="9" ${at(a, b, m, 1)} />`) },
@@ -244,9 +233,9 @@ const MOTIFS_RAW: Motif[] = [
   { id: 'drop', label: 'Drop', render: mk((a, b, m) => `<path d="M50 8 C50 8 18 48 18 64 A32 32 0 0 0 82 64 C82 48 50 8 50 8 Z" ${at(a, b, m)} />`) },
   { id: 'camera', label: 'Camera', render: mk((a, b, m) => `<rect x="10" y="30" width="80" height="54" rx="10" ${at(a, b, m)} /><rect x="38" y="18" width="24" height="14" rx="4" ${at(a, b, m, 1)} /><circle cx="50" cy="57" r="16" fill="${m === 'outline' ? 'none' : '#FFFFFF'}" stroke="${a}" stroke-width="6" />`) },
   { id: 'chat', label: 'Chat', render: mk((a, b, m) => `<path d="M14 18 L86 18 L86 66 L40 66 L22 84 L22 66 L14 66 Z" ${at(a, b, m)} /><circle cx="34" cy="42" r="5" fill="#FFFFFF" /><circle cx="50" cy="42" r="5" fill="#FFFFFF" /><circle cx="66" cy="42" r="5" fill="#FFFFFF" />`) },
-  { id: 'mail', label: 'Mail', render: mk((a, b, m) => `<rect x="10" y="24" width="80" height="54" rx="8" ${at(a, b, m)} /><polyline points="16,30 50,56 84,30" ${lineAt(b, a, m)} fill="none" />`) },
+  { id: 'mail', label: 'Mail', render: mk((a, b, m) => `<rect x="10" y="24" width="80" height="54" rx="8" ${at(a, b, m)} /><polyline points="16,30 50,56 84,30" ${lineAt(b, a, m)} />`) },
   { id: 'chart', label: 'Chart', render: mk((a, b, m) => `<line x1="16" y1="14" x2="16" y2="84" ${lineAt(a, b, m)} /><line x1="16" y1="84" x2="90" y2="84" ${lineAt(a, b, m)} /><rect x="28" y="54" width="12" height="30" ${at(a, b, m)} /><rect x="48" y="38" width="12" height="46" ${at(a, b, m, 1)} /><rect x="68" y="22" width="12" height="62" ${at(a, b, m, 2)} />`) },
-  { id: 'snow', label: 'Snowflake', render: mk((a, b, m) => [0, 60, 120, 180, 240, 300].map((r, i) => `<line x1="50" y1="50" x2="50" y2="12" transform="rotate(${r} 50 50)" ${lineAt(a, b, m, i)} />`).join('') + `<circle cx="50" cy="50" r="8" ${at(a, b, m)} />`) },
+  { id: 'snow', label: 'Snowflake', render: mk((a, b, m) => [0, 60, 120, 180, 240, 300].map((r, i) => `<g transform="rotate(${r} 50 50)"><line x1="50" y1="50" x2="50" y2="10" stroke="${i % 2 ? b : a}" stroke-width="6" stroke-linecap="round"/><path d="M50 22l-9-8M50 22l9-8M50 38l-11-9M50 38l11-9" stroke="${i % 2 ? b : a}" stroke-width="5" stroke-linecap="round" fill="none"/></g>`).join('') + `<circle cx="50" cy="50" r="6" fill="${b}" />`) },
   { id: 'balloon', label: 'Balloon', render: mk((a, b, m) => `<ellipse cx="50" cy="38" rx="30" ry="34" ${at(a, b, m)} /><polygon points="44,70 56,70 50,80" ${at(a, b, m, 1)} /><path d="M50 80 C40 88 60 92 50 98" ${lineAt(a, b, m, 1)} />`) },
   { id: 'user', label: 'Person', render: mk((a, b, m) => `<circle cx="50" cy="34" r="18" ${at(a, b, m)} /><path d="M18 88 C18 64 32 54 50 54 C68 54 82 64 82 88 Z" ${at(a, b, m, 1)} />`) },
   { id: 'fish', label: 'Fish', render: mk((a, b, m) => `<path d="M14 50 C34 28 58 24 74 38 L92 24 L88 50 L92 76 L74 62 C58 76 34 72 14 50 Z" ${at(a, b, m)} /><circle cx="34" cy="46" r="5" fill="${m === 'outline' ? 'none' : '#FFFFFF'}" stroke="${a}" stroke-width="4" />`) },
@@ -257,15 +246,15 @@ const MOTIFS_RAW: Motif[] = [
   { id: 'plane', label: 'Plane', render: mk((a, b, m) => `<path d="M8 54 L92 18 L62 84 L50 62 Z" ${at(a, b, m)} /><path d="M50 62 L92 18" ${lineAt(b, a, m)} />`) },
   { id: 'key', label: 'Key', render: mk((a, b, m) => `<circle cx="32" cy="50" r="18" ${lineAt(a, b, m)} /><line x1="46" y1="50" x2="88" y2="50" ${lineAt(a, b, m)} /><line x1="74" y1="50" x2="74" y2="64" ${lineAt(a, b, m, 1)} /><line x1="88" y1="50" x2="88" y2="68" ${lineAt(a, b, m, 1)} />`) },
   { id: 'lock', label: 'Lock', render: mk((a, b, m) => `<path d="M32 42 L32 32 A18 18 0 0 1 68 32 L68 42" ${lineAt(a, b, m)} /><rect x="22" y="42" width="56" height="46" rx="8" ${at(a, b, m)} /><circle cx="50" cy="62" r="6" fill="#FFFFFF" />`) },
-  { id: 'clock', label: 'Clock', render: mk((a, b, m) => `<circle cx="50" cy="50" r="38" ${lineAt(a, b, m)} /><polyline points="50,50 50,30 64,40" ${lineAt(a, b, m, 1)} fill="none" />`) },
+  { id: 'clock', label: 'Clock', render: mk((a, b, m) => `<circle cx="50" cy="50" r="38" ${lineAt(a, b, m)} /><polyline points="50,50 50,30 64,40" ${lineAt(a, b, m, 1)} />`) },
   { id: 'smile', label: 'Smile', render: mk((a, b, m) => `<circle cx="50" cy="50" r="38" ${at(a, b, m)} /><circle cx="37" cy="42" r="4" fill="#FFFFFF" /><circle cx="63" cy="42" r="4" fill="#FFFFFF" /><path d="M34 60 A20 20 0 0 0 66 60" ${lineAt(b, a, m)} />`) },
   { id: 'scissors', label: 'Scissors', render: mk((a, b, m) => `<circle cx="28" cy="72" r="11" ${lineAt(a, b, m)} /><circle cx="28" cy="30" r="11" ${lineAt(a, b, m, 1)} /><line x1="36" y1="64" x2="84" y2="20" ${lineAt(a, b, m)} /><line x1="36" y1="38" x2="84" y2="82" ${lineAt(a, b, m, 1)} />`) },
   { id: 'compass', label: 'Compass Star', render: mk((a, b, m) => `<circle cx="50" cy="50" r="40" fill="none" stroke="${a}" stroke-width="6" /><polygon points="50,15 61,50 50,85 39,50" ${at(a, b, m)} /><polygon points="15,50 50,61 85,50 50,39" fill="${b}" opacity=".8" /><circle cx="50" cy="50" r="6" fill="#FFFFFF" />`) },
-  { id: 'cube', label: 'Cube', render: mk((a, b, m) => `<polygon points="50,8 88,30 88,70 50,92 12,70 12,30" ${at(a, b, m)} /><polyline points="12,30 50,52 88,30" ${lineAt(b, a, m)} fill="none" /><line x1="50" y1="52" x2="50" y2="92" ${lineAt(b, a, m, 1)} />`) },
+  { id: 'cube', label: 'Cube', render: mk((a, b, m) => `<polygon points="50,8 88,30 88,70 50,92 12,70 12,30" ${at(a, b, m)} /><polyline points="12,30 50,52 88,30" ${lineAt(b, a, m)} /><line x1="50" y1="52" x2="50" y2="92" ${lineAt(b, a, m, 1)} />`) },
   { id: 'sphere', label: 'Sphere', render: mk((a, b, m) => `<circle cx="50" cy="50" r="40" ${at(a, b, m)} /><path d="M24 38 A34 34 0 0 1 44 20" ${lineAt(b, a, m)} opacity=".9" /><ellipse cx="50" cy="50" rx="40" ry="14" fill="none" stroke="${b}" stroke-width="4" opacity=".55" />`) },
   { id: 'orbit', label: 'Orbit', render: mk((a, b, m) => `<circle cx="50" cy="50" r="18" ${at(a, b, m)} /><ellipse cx="50" cy="50" rx="40" ry="15" transform="rotate(-24 50 50)" fill="none" stroke="${a}" stroke-width="5" /><circle cx="82" cy="36" r="6" ${at(a, b, m, 1)} />`) },
   { id: 'target', label: 'Target', render: mk((a, b, m) => `<circle cx="50" cy="50" r="40" fill="none" stroke="${a}" stroke-width="6" /><circle cx="50" cy="50" r="26" fill="none" stroke="${b}" stroke-width="6" /><circle cx="50" cy="50" r="10" ${at(a, b, m)} />`) },
-  { id: 'layers', label: 'Layers', render: mk((a, b, m) => `<polygon points="50,10 90,32 50,54 10,32" ${at(a, b, m)} /><polyline points="10,50 50,72 90,50" ${lineAt(a, b, m)} fill="none" /><polyline points="10,68 50,90 90,68" ${lineAt(a, b, m, 1)} fill="none" />`) },
+  { id: 'layers', label: 'Layers', render: mk((a, b, m) => `<polygon points="50,10 90,32 50,54 10,32" ${at(a, b, m)} /><polyline points="10,50 50,72 90,50" ${lineAt(a, b, m)} /><polyline points="10,68 50,90 90,68" ${lineAt(a, b, m, 1)} />`) },
   { id: 'burst', label: 'Burst', render: mk((a, b, m) => `<polygon points="${poly(starPts(50, 50, 42, 30, 8))}" ${at(a, b, m)} /><circle cx="50" cy="50" r="14" fill="${b}" opacity=".9" />`) },
   { id: 'plus', label: 'Plus', render: mk((a, b, m) => `<rect x="38" y="10" width="24" height="80" ${at(a, b, m)} /><rect x="10" y="38" width="80" height="24" ${at(a, b, m, 1)} />`) },
   { id: 'zigzag', label: 'Zigzag', render: mk((a, b, m) => `<polyline points="8,70 24,36 40,70 56,36 72,70 88,36" ${lineAt(a, b, m)} />`) },
@@ -335,7 +324,7 @@ const MOTIFS_RAW: Motif[] = [
   { id: 'drum', label: 'Drum', render: mk((a, b, m) => `<path d="M22 40 L78 40 L74 78 L26 78 Z" ${at(a, b, m)} /><ellipse cx="50" cy="40" rx="28" ry="8" fill="${b}" /><path d="M34 46 L33 74 M50 48 L50 76 M66 46 L67 74" stroke="${b}" stroke-width="4" fill="none" /><path d="M30 14 L50 36 M70 14 L50 36" stroke="${a}" stroke-width="5" stroke-linecap="round" fill="none" /><circle cx="28" cy="12" r="5" fill="${a}" /><circle cx="72" cy="12" r="5" fill="${a}" />`) },
   { id: 'map', label: 'Map', render: mk((a, b, m) => `<path d="M16 26 L38 18 L62 26 L84 18 L84 72 L62 80 L38 72 L16 80 Z" ${at(a, b, m)} /><path d="M38 18 L38 72 M62 26 L62 80" stroke="${b}" stroke-width="4" fill="none" /><circle cx="50" cy="42" r="9" fill="${b}" /><polygon points="44,48 56,48 50,62" fill="${b}" /><circle cx="50" cy="42" r="3.5" fill="#FFFFFF" />`) },
   { id: 'balance', label: 'Scales', render: mk((a, b, m) => `<line x1="50" y1="18" x2="50" y2="80" stroke="${a}" stroke-width="6" stroke-linecap="round" /><line x1="16" y1="26" x2="84" y2="26" stroke="${a}" stroke-width="6" stroke-linecap="round" /><circle cx="50" cy="14" r="6" fill="${b}" /><path d="M20 26 L8 50 M20 26 L32 50 M80 26 L68 50 M80 26 L92 50" stroke="${a}" stroke-width="4" fill="none" /><polygon points="5,50 35,50 28,63 12,63" ${at(a, b, m, 1)} /><polygon points="65,50 95,50 88,63 72,63" ${at(a, b, m, 1)} /><rect x="36" y="80" width="28" height="7" rx="3" fill="${b}" />`) },
-  { id: 'tulip', label: 'Tulip', render: mk((a, b, m) => `<path d="M32 14 C32 38 40 52 50 52 C60 52 68 38 68 14 C60 22 40 22 32 14 Z" ${at(a, b, m)} /><path d="M42 20 C42 32 45 40 50 44 M58 20 C58 32 55 40 50 44" fill="none" stroke="${b}" stroke-width="4" stroke-linecap="round" /><path d="M50 52 L50 90" stroke="${a}" stroke-width="6" stroke-linecap="round" fill="none" /><path d="M50 72 C62 70 70 62 72 52 C62 54 54 62 50 72 Z" ${at(a, b, m, 1)} />`) },
+  { id: 'tulip', label: 'Tulip', render: mk((a, b, m) => `<path d="M28 10c0 26 8 42 22 42s22-16 22-42c-8 10-14 13-22 13s-14-3-22-13z" ${at(a, b, m)} /><path d="M50 52v38" stroke="${a}" stroke-width="6" stroke-linecap="round" fill="none" /><path d="M50 74c10-2 18-9 20-19-11 1-18 8-20 19zM50 84c-10-2-18-9-20-19 11 1 18 8 20 19z" ${at(a, b, m, 1)} />`) },
   { id: 'donut', label: 'Donut', render: mk((a, b, m) => `<circle cx="50" cy="50" r="34" fill="none" stroke="${a}" stroke-width="17" /><rect x="30" y="28" width="11" height="4" rx="2" transform="rotate(24 36 30)" fill="${b}" /><rect x="60" y="34" width="11" height="4" rx="2" transform="rotate(-30 66 36)" fill="${b}" /><rect x="40" y="66" width="11" height="4" rx="2" transform="rotate(50 46 68)" fill="${b}" /><rect x="64" y="58" width="11" height="4" rx="2" transform="rotate(10 70 60)" fill="${b}" />`) },
   { id: 'seal', label: 'Badge Seal', render: mk((a, b, m) => `<polygon points="${poly(starPts(50, 50, 42, 35, 12))}" ${at(a, b, m)} /><circle cx="50" cy="50" r="24" fill="none" stroke="${b}" stroke-width="5" /><polygon points="${poly(starPts(50, 50, 13, 6))}" fill="${b}" />`) },
   { id: 'semicircle', label: 'Half Circle', render: mk((a, b, m) => `<path d="M14 80 A36 36 0 0 1 86 80 Z" ${at(a, b, m)} /><circle cx="50" cy="80" r="6" fill="${b}" />`) },
@@ -348,7 +337,7 @@ const MOTIFS_RAW: Motif[] = [
   { id: 'arcsegment', label: 'Arc Segment', render: mk((a, b, m) => `<path d="M24 68 A32 32 0 0 1 76 68" fill="none" stroke="${a}" stroke-width="15" stroke-linecap="round" /><circle cx="50" cy="50" r="6" fill="${b}" />`) },
   { id: 'sunflower', label: 'Sunflower', render: mk((a, b, m) => { let s = ''; for (let i = 0; i < 12; i++) { const t = (i / 12) * 360; s += `<ellipse cx="50" cy="22" rx="8" ry="17" transform="rotate(${t} 50 50)" ${at(a, b, m, i)} />`; } return s + `<circle cx="50" cy="50" r="14" ${at(a, b, m, 1)} /><circle cx="45" cy="46" r="2.4" fill="#FFFFFF" /><circle cx="55" cy="46" r="2.4" fill="#FFFFFF" /><circle cx="50" cy="55" r="2.4" fill="#FFFFFF" />`; }) },
   { id: 'daisy', label: 'Daisy', render: mk((a, b, m) => { let s = ''; for (let i = 0; i < 8; i++) { const t = (i / 8) * 360; s += `<ellipse cx="50" cy="20" rx="7" ry="19" transform="rotate(${t} 50 50)" ${at(a, b, m, i)} />`; } return s + `<circle cx="50" cy="50" r="11" fill="${b}" /><path d="M50 61 L50 90" stroke="${a}" stroke-width="5" stroke-linecap="round" fill="none" /><path d="M50 80 C60 78 66 72 68 64 C58 66 52 72 50 80 Z" ${at(a, b, m, 1)} />`; }) },
-  { id: 'lotus', label: 'Lotus', render: mk((a, b, m) => `<path d="M50 20 C61 35 62 52 50 64 C38 52 39 35 50 20 Z" ${at(a, b, m)} /><path d="M50 20 C61 35 62 52 50 64 C38 52 39 35 50 20 Z" transform="rotate(-30 50 64)" ${at(a, b, m, 1)} /><path d="M50 20 C61 35 62 52 50 64 C38 52 39 35 50 20 Z" transform="rotate(30 50 64)" ${at(a, b, m, 1)} /><path d="M22 70 C34 82 66 82 78 70" fill="none" stroke="${a}" stroke-width="6" stroke-linecap="round" />`) },
+  { id: 'lotus', label: 'Lotus', render: mk((a, b, m) => `<path d="M50 18c8 12 11 25 0 36-11-11-8-24 0-36z" ${at(a, b, m)} /><path d="M50 22c6 10 8 20 0 30-8-10-6-20 0-30z" transform="rotate(-26 50 64)" ${at(a, b, m, 1)} /><path d="M50 22c6 10 8 20 0 30-8-10-6-20 0-30z" transform="rotate(26 50 64)" ${at(a, b, m, 1)} /><path d="M50 30c5 8 6 16 0 24-6-8-5-16 0-24z" transform="rotate(-50 50 68)" ${at(a, b, m, 2)} /><path d="M50 30c5 8 6 16 0 24-6-8-5-16 0-24z" transform="rotate(50 50 68)" ${at(a, b, m, 2)} /><path d="M20 70c10 6 20 8 30 8s20-2 30-8" fill="none" stroke="${b}" stroke-width="5" stroke-linecap="round" />`) },
   { id: 'lavender', label: 'Lavender', render: mk((a, b, m) => `<path d="M50 92 C50 64 50 44 50 26" ${lineAt(a, b, m)} />${[0, 1, 2, 3, 4, 5].map((i) => `<ellipse cx="${i % 2 ? 60 : 40}" cy="${18 + i * 8}" rx="6" ry="9" transform="rotate(${i % 2 ? 28 : -28} ${i % 2 ? 60 : 40} ${18 + i * 8})" ${at(a, b, m, i)} />`).join('')}<ellipse cx="50" cy="12" rx="6" ry="10" ${at(a, b, m, 1)} />`) },
   { id: 'bamboo', label: 'Bamboo', render: mk((a, b, m) => `<rect x="32" y="26" width="15" height="64" rx="7" ${at(a, b, m)} /><rect x="56" y="18" width="15" height="72" rx="7" ${at(a, b, m, 1)} /><path d="M33 48 L46 48 M33 68 L46 68 M57 40 L70 40 M57 62 L70 62" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" fill="none" /><path d="M40 26 C30 14 20 10 10 12 M63 18 C58 6 48 2 38 6" ${lineAt(a, b, m)} />`) },
   { id: 'eucalyptus', label: 'Eucalyptus', render: mk((a, b, m) => { let s = '<path d="M34 90 C40 64 48 40 62 16" fill="none" stroke="' + a + '" stroke-width="5" stroke-linecap="round" />'; const pts: [number, number][] = [[36, 78], [52, 72], [42, 60], [58, 54], [48, 42], [64, 36], [54, 26], [68, 20]]; pts.forEach((p, i) => { s += `<circle cx="${p[0]}" cy="${p[1]}" r="${7 + (i % 3)}" ${at(a, b, m, i)} />`; }); return s; }) },
@@ -366,7 +355,7 @@ const MOTIFS_RAW: Motif[] = [
   { id: 'parrot', label: 'Parrot', render: mk((a, b, m) => `<polygon points="32,80 42,80 38,96 26,96" fill="${b}" /><polygon points="43,80 53,80 52,96 42,96" fill="${a}" /><ellipse cx="46" cy="58" rx="20" ry="27" transform="rotate(-12 46 58)" ${at(a, b, m)} /><circle cx="58" cy="30" r="14" ${at(a, b, m, 1)} /><polygon points="68,25 85,34 68,43" fill="${b}" /><ellipse cx="40" cy="58" rx="9" ry="20" transform="rotate(-14 40 58)" fill="${b}" opacity=".9" /><circle cx="60" cy="28" r="3" fill="#FFFFFF" />`) },
   { id: 'hummingbird', label: 'Hummingbird', render: mk((a, b, m) => `<path d="M30 68 L13 80 M35 72 L20 84" stroke="${a}" stroke-width="5" stroke-linecap="round" fill="none" /><ellipse cx="42" cy="58" rx="21" ry="13" transform="rotate(-18 42 58)" ${at(a, b, m)} /><circle cx="64" cy="46" r="10" ${at(a, b, m, 1)} /><path d="M72 42 L94 35" stroke="${a}" stroke-width="4" stroke-linecap="round" fill="none" /><ellipse cx="42" cy="34" rx="21" ry="7.5" transform="rotate(-38 42 34)" fill="${b}" opacity=".7" /><ellipse cx="52" cy="42" rx="15" ry="6" transform="rotate(-24 52 42)" fill="${b}" opacity=".5" /><circle cx="67" cy="44" r="2.6" fill="#FFFFFF" />`) },
   { id: 'monarch', label: 'Monarch Butterfly', render: mk((a, b, m) => `<path d="M48 42 C30 18 10 24 18 40 C23 51 38 52 48 48 Z" ${at(a, b, m)} /><path d="M52 42 C70 18 90 24 82 40 C77 51 62 52 52 48 Z" ${at(a, b, m, 1)} /><path d="M48 52 C34 52 24 62 30 72 C35 80 46 72 48 62 Z" ${at(a, b, m, 1)} /><path d="M52 52 C66 52 76 62 70 72 C65 80 54 72 52 62 Z" ${at(a, b, m)} /><rect x="46" y="36" width="8" height="40" rx="4" fill="${b}" /><path d="M48 36 C42 26 36 22 30 20 M52 36 C58 26 64 22 70 20" fill="none" stroke="${b}" stroke-width="4" stroke-linecap="round" /><circle cx="30" cy="36" r="3.5" fill="#FFFFFF" /><circle cx="70" cy="36" r="3.5" fill="#FFFFFF" />`) },
-  { id: 'puffin', label: 'Puffin', render: mk((a, b, m) => `<ellipse cx="50" cy="58" rx="27" ry="33" ${at(a, b, m)} /><ellipse cx="50" cy="41" rx="18" ry="15" fill="#FFFFFF" /><polygon points="41,42 59,42 50,58" fill="${b}" /><circle cx="42" cy="38" r="3.2" fill="${a}" /><circle cx="58" cy="38" r="3.2" fill="${a}" /><ellipse cx="50" cy="8" rx="5" ry="6" fill="${b}" /><polygon points="32,90 46,90 34,97 26,95" fill="${b}" /><polygon points="54,90 68,90 74,95 66,97" fill="${b}" />`) },
+  { id: 'puffin', label: 'Puffin', render: mk((a, b, m) => `<path d="M50 12c-16 0-27 12-27 30 0 24 10 44 27 44s27-20 27-44c0-18-11-30-27-30z" ${at(a, b, m)} /><ellipse cx="50" cy="64" rx="17" ry="21" fill="#FFFFFF" /><ellipse cx="50" cy="35" rx="16" ry="15" fill="#FFFFFF" /><polygon points="64,32 88,40 64,48" fill="${b}" /><circle cx="45" cy="32" r="2.8" fill="${a}" /><circle cx="57" cy="32" r="2.8" fill="${a}" /><path d="M34 88l-6 8h12zM66 88l6 8H60z" fill="${b}" />`) },
   { id: 'alarmclock', label: 'Alarm Clock', render: mk((a, b, m) => `<circle cx="28" cy="22" r="10" fill="${b}" /><circle cx="72" cy="22" r="10" fill="${b}" /><circle cx="50" cy="56" r="29" ${at(a, b, m)} /><circle cx="50" cy="56" r="21" fill="#FFFFFF" /><path d="M50 56 L50 42 M50 56 L61 62" stroke="${a}" stroke-width="4.5" stroke-linecap="round" fill="none" /><path d="M32 80 L26 92 M68 80 L74 92" stroke="${a}" stroke-width="5" stroke-linecap="round" fill="none" /><circle cx="50" cy="39" r="2.6" fill="${a}" /><circle cx="50" cy="73" r="2.6" fill="${a}" /><circle cx="33" cy="56" r="2.6" fill="${a}" /><circle cx="67" cy="56" r="2.6" fill="${a}" />`) },
   { id: 'hourglass', label: 'Hourglass', render: mk((a, b, m) => `<rect x="29" y="10" width="42" height="8" rx="3" fill="${b}" /><rect x="29" y="82" width="42" height="8" rx="3" fill="${b}" /><path d="M36 18 L64 18 L54 50 L64 82 L36 82 L46 50 Z" fill="none" stroke="${a}" stroke-width="5" stroke-linejoin="round" /><polygon points="45,32 55,32 50,47" fill="${b}" /><polygon points="41,76 59,76 50,62" fill="${b}" />`) },
   { id: 'kettle', label: 'Kettle', render: mk((a, b, m) => `<polygon points="28,52 9,39 15,61 29,65" ${at(a, b, m, 1)} /><path d="M27 46 L73 46 L79 85 L21 85 Z" ${at(a, b, m)} /><rect x="40" y="36" width="20" height="9" rx="4" fill="${b}" /><path d="M34 36 C40 19 60 19 66 36" fill="none" stroke="${a}" stroke-width="6" stroke-linecap="round" /><circle cx="50" cy="32" r="4" fill="${b}" />`) },
@@ -390,7 +379,7 @@ const MOTIFS_RAW: Motif[] = [
   { id: 'pumpkin', label: 'Pumpkin', render: mk((a, b, m) => `<rect x="46" y="12" width="9" height="14" rx="4" transform="rotate(12 50 19)" fill="${b}" /><ellipse cx="36" cy="58" rx="19" ry="26" ${at(a, b, m, 1)} /><ellipse cx="64" cy="58" rx="19" ry="26" ${at(a, b, m, 1)} /><ellipse cx="50" cy="58" rx="20" ry="27" ${at(a, b, m)} /><path d="M62 16 C70 12 78 16 78 24 C78 30 72 32 68 28" fill="none" stroke="${b}" stroke-width="4" stroke-linecap="round" />`) },
   { id: 'cheese', label: 'Cheese Wedge', render: mk((a, b, m) => `<polygon points="12,72 88,34 88,72" ${at(a, b, m)} /><path d="M16 68 L84 36" fill="none" stroke="${b}" stroke-width="6" stroke-linecap="round" /><circle cx="50" cy="58" r="7" fill="${b}" /><circle cx="68" cy="63" r="5" fill="${b}" /><circle cx="34" cy="65" r="4.5" fill="${b}" />`) },
   { id: 'bread', label: 'Bread Loaf', render: mk((a, b, m) => `<path d="M17 63 C17 39 31 26 50 26 C69 26 83 39 83 63 L83 79 L17 79 Z" ${at(a, b, m)} /><path d="M34 40 L42 50 M48 36 L56 46 M62 40 L70 50" stroke="${b}" stroke-width="4.5" stroke-linecap="round" fill="none" />`) },
-  { id: 'pretzel', label: 'Pretzel', render: mk((a, b, m) => `<circle cx="35" cy="40" r="17" fill="none" stroke="${a}" stroke-width="10" /><circle cx="65" cy="40" r="17" fill="none" stroke="${a}" stroke-width="10" /><path d="M24 60 C36 82 64 82 76 60" fill="none" stroke="${a}" stroke-width="10" stroke-linecap="round" /><path d="M44 52 L56 66 M56 52 L44 66" stroke="${b}" stroke-width="6" stroke-linecap="round" fill="none" />`) },
+  { id: 'pretzel', label: 'Pretzel', render: mk((a, b, m) => `<path d="M26 40c0 26 11 42 24 42s24-16 24-42" fill="none" stroke="${a}" stroke-width="12" stroke-linecap="round" /><path d="M26 40c2-16 14-22 24-6 10-16 22-10 24 6" fill="none" stroke="${a}" stroke-width="12" stroke-linecap="round" /><circle cx="36" cy="30" r="3" fill="${b}" /><circle cx="64" cy="30" r="3" fill="${b}" /><circle cx="50" cy="52" r="3" fill="${b}" />`) },
   { id: 'campfire', label: 'Campfire', render: mk((a, b, m) => `<ellipse cx="30" cy="86" rx="11" ry="6" fill="${b}" /><ellipse cx="50" cy="89" rx="11" ry="6" fill="${b}" /><ellipse cx="70" cy="86" rx="11" ry="6" fill="${b}" /><rect x="26" y="72" width="48" height="10" rx="5" transform="rotate(18 50 77)" ${at(a, b, m, 1)} /><rect x="26" y="72" width="48" height="10" rx="5" transform="rotate(-18 50 77)" ${at(a, b, m, 1)} /><path d="M50 14 C61 31 67 43 63 58 C60 69 40 69 37 58 C33 43 39 31 50 14 Z" fill="${b}" /><path d="M50 14 C61 31 67 43 63 58 C60 69 40 69 37 58 C33 43 39 31 50 14 Z" transform="translate(50,60) scale(.55) translate(-50,-60)" fill="${a}" />`) },
   { id: 'tent', label: 'Tent', render: mk((a, b, m) => `<line x1="50" y1="22" x2="50" y2="9" stroke="${a}" stroke-width="4" stroke-linecap="round" /><polygon points="50,9 66,14 50,20" fill="${b}" /><polygon points="14,86 50,24 86,86" ${at(a, b, m)} /><polygon points="50,86 50,52 68,86" fill="${b}" /><line x1="8" y1="88" x2="92" y2="88" stroke="${a}" stroke-width="5" stroke-linecap="round" />`) },
   { id: 'fishing', label: 'Fishing', render: mk((a, b, m) => `<path d="M16 86 L64 20" stroke="${a}" stroke-width="5" stroke-linecap="round" fill="none" /><path d="M64 20 C74 34 76 46 74 58" fill="none" stroke="${b}" stroke-width="3.5" /><circle cx="74" cy="62" r="6" fill="${b}" /><circle cx="74" cy="59" r="3" fill="#FFFFFF" /><ellipse cx="44" cy="78" rx="13" ry="8" ${at(a, b, m, 1)} /><polygon points="56,78 68,70 68,86" ${at(a, b, m, 1)} /><circle cx="38" cy="76" r="2.4" fill="#FFFFFF" /><path d="M20 90 C28 85 36 90 44 87 C52 84 60 90 68 86" ${lineAt(b, a, m)} />`) },
@@ -414,8 +403,8 @@ const MOTIFS_RAW: Motif[] = [
   { id: 'traincar', label: 'Train Front', render: mk((a, b, m) => `<rect x="25" y="15" width="50" height="55" rx="10" ${at(a, b, m)} /><rect x="33" y="25" width="34" height="17" rx="5" fill="#FFFFFF" /><circle cx="50" cy="58" r="6.5" fill="${b}" /><rect x="25" y="64" width="50" height="7" fill="${b}" /><path d="M28 82 L20 92 M72 82 L80 92 M23 90 L77 90" stroke="${a}" stroke-width="5" stroke-linecap="round" fill="none" />`) },
   { id: 'helicopter', label: 'Helicopter', render: mk((a, b, m) => `<line x1="13" y1="21" x2="79" y2="21" stroke="${a}" stroke-width="8" stroke-linecap="round" /><line x1="46" y1="21" x2="46" y2="34" stroke="${a}" stroke-width="7" stroke-linecap="round" /><ellipse cx="42" cy="52" rx="25" ry="17" ${at(a, b, m)} /><ellipse cx="34" cy="49" rx="10" ry="7" fill="#FFFFFF" /><polygon points="64,46 88,40 88,54 66,58" ${at(a, b, m, 1)} /><path d="M86 40 L86 60" stroke="${a}" stroke-width="6" stroke-linecap="round" fill="none" /><path d="M28 72 L70 72 M34 68 L32 74 M62 68 L64 74" stroke="${a}" stroke-width="5" stroke-linecap="round" fill="none" />`) },
   { id: 'submarine', label: 'Submarine', render: mk((a, b, m) => `<polygon points="20,58 6,46 8,61 6,76 20,65" fill="${b}" /><rect x="20" y="48" width="58" height="26" rx="13" ${at(a, b, m)} /><rect x="42" y="33" width="19" height="16" rx="6" ${at(a, b, m, 1)} /><path d="M52 33 L52 25 L62 25" fill="none" stroke="${a}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" /><circle cx="36" cy="61" r="4.5" fill="#FFFFFF" /><circle cx="50" cy="61" r="4.5" fill="#FFFFFF" /><circle cx="64" cy="61" r="4.5" fill="#FFFFFF" />`) },
-  { id: 'banana', label: 'Banana', render: mk((a, b, m) => `<rect x="19" y="11" width="9" height="14" rx="4" transform="rotate(18 24 18)" fill="${b}" /><path d="M22 20 C24 52 46 78 78 82 C86 83 88 74 81 70 C55 61 38 45 31 22 Z" ${at(a, b, m)} /><path d="M31 26 C36 48 54 66 74 73" fill="none" stroke="${b}" stroke-width="4" stroke-linecap="round" />`) },
-  { id: 'pineapple', label: 'Pineapple', render: mk((a, b, m) => `<polygon points="50,7 42,30 50,35 58,30" fill="${a}" /><polygon points="33,13 44,32 37,37 27,22" ${at(a, b, m, 1)} /><polygon points="67,13 56,32 63,37 73,22" ${at(a, b, m, 1)} /><ellipse cx="50" cy="62" rx="25" ry="31" ${at(a, b, m, 2)} /><path d="M34 44 L66 62 M66 44 L34 62 M34 62 L66 80 M66 62 L34 80 M50 33 L50 92" stroke="${b}" stroke-width="3.5" fill="none" opacity=".75" />`) },
+  { id: 'banana', label: 'Banana', render: mk((a, b, m) => `<path d="M28 12c-3 32 12 58 40 68 8 3 14-3 11-10-2-5-8-6-14-9-18-10-26-28-25-49z" ${at(a, b, m)} /><path d="M33 22c3 26 15 42 34 52" fill="none" stroke="${b}" stroke-width="4" stroke-linecap="round" /><path d="M27 12h6" stroke="${b}" stroke-width="6" stroke-linecap="round" />`) },
+  { id: 'pineapple', label: 'Pineapple', render: mk((a, b, m) => `<path d="M50 34 42 12l8 6 4-10 4 10 8-6-8 22z" fill="${a}" /><path d="M34 32 26 16l10 4 2-10 4 12zM66 32l8-16-10 4-2-10-4 12z" ${at(a, b, m, 1)} /><rect x="26" y="32" width="48" height="58" rx="20" ${at(a, b, m, 2)} /><path d="M32 44 68 62M68 44 32 62M32 62 68 80M68 62 32 80M50 34v56" stroke="${b}" stroke-width="3.2" fill="none" opacity=".8" />`) },
   { id: 'friedegg', label: 'Fried Egg', render: mk((a, b, m) => `<path d="M22 52 C22 36 36 28 48 34 C54 24 72 26 78 38 C88 42 86 58 78 62 C76 74 60 80 50 74 C38 80 22 68 22 52 Z" fill="#FFFFFF" stroke="${a}" stroke-width="4.5" stroke-linejoin="round" /><circle cx="52" cy="52" r="12" fill="${b}" />`) },
   { id: 'popcorn', label: 'Popcorn', render: mk((a, b, m) => `<path d="M28 44 L72 44 L66 88 L34 88 Z" ${at(a, b, m, 1)} /><path d="M40 47 L43 85 M50 47 L50 87 M60 47 L57 85" stroke="${b}" stroke-width="4" fill="none" /><circle cx="34" cy="38" r="10" fill="#FFFFFF" stroke="${a}" stroke-width="3.5" /><circle cx="50" cy="32" r="11" fill="#FFFFFF" stroke="${a}" stroke-width="3.5" /><circle cx="66" cy="38" r="10" fill="#FFFFFF" stroke="${a}" stroke-width="3.5" />`) },
   { id: 'teacup', label: 'Tea Cup', render: mk((a, b, m) => `<path d="M20 38 L72 38 C72 60 62 72 46 72 C30 72 20 60 20 38 Z" ${at(a, b, m)} /><path d="M72 44 C84 44 86 62 70 64" fill="none" stroke="${a}" stroke-width="6" stroke-linecap="round" /><ellipse cx="46" cy="82" rx="30" ry="6" fill="${b}" /><path d="M38 28 C34 22 40 18 37 12 M52 28 C48 22 54 18 51 12" fill="none" stroke="${b}" stroke-width="4" stroke-linecap="round" />`) },
@@ -982,6 +971,12 @@ export function assetSvg(spec: AssetSpec): string {
     : inner;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><g transform="rotate(${spec.rotation} 50 50)">${body}</g></svg>`;
 }
+/** Render a motif with explicit colours, used by the template composition engine. */
+export function motifSvg(motifId: string, a: string, b: string, mode: MotifMode = 'duotone'): string {
+  const motif = motifById(motifId);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">${motif.render(a, b, mode)}</svg>`;
+}
+
 // Combinatorial space: motifs x palettes x styles x modes x rotations x compositions
 export const VARIATION_LABEL = (() => {
   // motifs x palettes x styles x modes x rotations x cluster x category seeds
@@ -1914,34 +1909,98 @@ export const FONT_PAIRINGS: { headline: string; body: string }[] = [
   { headline: 'Allura', body: 'Jost' }, { headline: 'Sacramento', body: 'Quicksand' },
 ];
 export interface TemplateSpec { index: number; kind: TemplateKind; w: number; h: number; paletteIndex: number; layout: string; industry: string; title: string; subtitle: string; cta: string; motifId: string; headlineFont: string; bodyFont: string }
-// Combination space: kinds x layouts x industries x palettes x motifs x headline,
-// subtitle and CTA copy x font pairings. Every axis is picked independently per seed,
-// so the product below is the true number of distinct templates in the space.
-export const TEMPLATE_COUNT = Object.keys(TEMPLATE_KINDS).length * LAYOUTS.length * INDUSTRIES.length
-  * PALETTE_COUNT * MOTIFS.length * INDUSTRIES[0].heads.length * INDUSTRIES[0].subs.length
-  * INDUSTRIES[0].ctas.length * FONT_PAIRINGS.length;
+/* ---------------- Industry-aware template generation ----------------
+   Kinds, layouts, illustrations, palettes and copy are constrained by the
+   industry so a fishing charter never gets a costume-contest poster. */
+
+const GENERIC_LAYOUTS = ['Centered', 'Split', 'Editorial', 'Badge', 'Frame', 'Arch', 'Pattern', 'Banner', 'Story', 'Ledger', 'Minimal', 'Collage', 'Two Column', 'Rail'] as const;
+
+type KindGroup = 'print' | 'social' | 'event' | 'commerce' | 'merch' | 'banner';
+
+const KIND_GROUPS: Record<KindGroup, TemplateKind[]> = {
+  print: ['Poster', 'Flyer', 'Magazine Cover', 'Newspaper Front', 'Comic Cover', 'Cover', 'Letterhead', 'Menu', 'Menu Board', 'Window Poster', 'Rollup Banner', 'Notebook Cover', 'Invitation'],
+  social: ['Social', 'Story', 'Thumbnail', 'App Screenshot', 'Stream Overlay', 'Zoom Background', 'Wallpaper', 'Desktop Wallpaper', 'YouTube Banner', 'Presentation'],
+  event: ['Invitation', 'Ticket', 'Coupon', 'Certificate', 'Card', 'Greeting Card', 'Postcard', 'Price Tag', 'Gift Tag', 'Gift Card', 'Label'],
+  commerce: ['Business Card', 'Label', 'Shopping Bag', 'Tote Bag', 'Mug Wrap', 'Phone Case', 'Car Decal', 'Window Decal', 'Vinyl Sleeve', 'Product Box', 'Puzzle Box', 'Board Game Box', 'Water Bottle Label', 'Gift Card', 'Postcard'],
+  merch: ['T Shirt', 'Wrapping Paper', 'Fabric Pattern', 'Logo'],
+  banner: ['Banner', 'Email Header', 'Hanging Sign'],
+};
+
+const GROUP_RULES: { tokens: string[]; groups: KindGroup[] }[] = [
+  { tokens: ['music', 'festival', 'venue', 'band', 'dj', 'club', 'theater', 'cinema', 'comedy', 'arcade', 'game', 'vr'], groups: ['print', 'social', 'event', 'merch', 'banner'] },
+  { tokens: ['wedding', 'bridal', 'venue', 'ceremony', 'event', 'planning', 'conference', 'catering'], groups: ['print', 'event', 'social', 'banner'] },
+  { tokens: ['restaurant', 'cafe', 'coffee', 'bakery', 'patisserie', 'bar', 'brewery', 'winery', 'tea', 'juice', 'dessert', 'chocolate', 'pizza', 'burger', 'sushi', 'food', 'market', 'distillery'], groups: ['print', 'social', 'event', 'commerce', 'banner'] },
+  { tokens: ['shop', 'store', 'boutique', 'fashion', 'jewel', 'gift', 'florist', 'pet store', 'bookstore', 'record', 'comic', 'thrift', 'ecommerce', 'toy', 'beauty', 'salon', 'barber', 'nail'], groups: ['social', 'print', 'commerce', 'event', 'banner'] },
+  { tokens: ['fitness', 'yoga', 'gym', 'pilates', 'spa', 'wellness', 'dance', 'martial', 'swim', 'climb', 'sport', 'club'], groups: ['social', 'print', 'event', 'merch', 'banner'] },
+  { tokens: ['finance', 'legal', 'insurance', 'consulting', 'real estate', 'mortgage', 'it support', 'web design', 'marketing', 'logistics', 'accounting', 'storage', 'moving', 'plumbing', 'construction', 'automotive', 'cleaning'], groups: ['social', 'banner', 'print', 'event'] },
+  { tokens: ['gallery', 'studio', 'photo', 'film', 'art', 'design', 'tattoo', 'pottery', 'craft', 'print', 'calligraphy'], groups: ['print', 'social', 'event', 'merch', 'banner'] },
+  { tokens: ['charity', 'community', 'school', 'education', 'academy', 'tutor', 'museum', 'zoo', 'garden', 'planetarium'], groups: ['print', 'social', 'event', 'merch', 'banner'] },
+];
+
+function kindGroupsFor(industry: string): TemplateKind[] {
+  const haystack = industry.toLowerCase();
+  const groups = GROUP_RULES.find((rule) => rule.tokens.some((token) => haystack.includes(token)))?.groups
+    ?? (['print', 'social', 'event', 'commerce', 'merch', 'banner'] as KindGroup[]);
+  const kinds = [...new Set(groups.flatMap((group) => KIND_GROUPS[group]))];
+  return kinds.filter((kind) => !HALLOWEEN_KINDS.includes(kind as typeof HALLOWEEN_KINDS[number]));
+}
+
+const LAYOUTS_FOR_GROUP: Record<KindGroup, string[]> = {
+  print: ['Centered', 'Frame', 'Editorial', 'Split', 'Arch', 'Pattern', 'Minimal', 'Ledger'],
+  social: ['Centered', 'Story', 'Split', 'Badge', 'Editorial', 'Pattern'],
+  event: ['Centered', 'Frame', 'Arch', 'Badge', 'Split', 'Minimal'],
+  commerce: ['Split', 'Editorial', 'Centered', 'Minimal', 'Badge'],
+  merch: ['Pattern', 'Centered', 'Badge'],
+  banner: ['Banner', 'Split', 'Editorial', 'Centered'],
+};
+
+function groupForKind(kind: TemplateKind): KindGroup {
+  for (const group of Object.keys(KIND_GROUPS) as KindGroup[]) {
+    if (KIND_GROUPS[group].includes(kind)) return group;
+  }
+  return 'print';
+}
+
+const KINDS_FOR_INDUSTRY = new Map<string, TemplateKind[]>();
+function kindsForIndustry(name: string): TemplateKind[] {
+  const cached = KINDS_FOR_INDUSTRY.get(name);
+  if (cached) return cached;
+  const kinds = kindGroupsFor(name);
+  KINDS_FOR_INDUSTRY.set(name, kinds);
+  return kinds;
+}
+
+/** Approximate size of the design space this generator can express. */
+export const TEMPLATE_COUNT = (() => {
+  let total = 0;
+  for (const industry of INDUSTRIES) {
+    const copyCombos = industry.heads.length * industry.subs.length * industry.ctas.length;
+    const kinds = kindsForIndustry(industry.name).length;
+    const layouts = Object.values(LAYOUTS_FOR_GROUP).reduce((sum, list) => sum + list.length, 0) / 6;
+    total += copyCombos * kinds * Math.max(1, Math.round(layouts)) * PALETTE_COUNT * FONT_PAIRINGS.length;
+  }
+  return total * MOTIFS.length;
+})();
+
 export function getTemplate(index: number): TemplateSpec {
   const i = ((index % TEMPLATE_COUNT) + TEMPLATE_COUNT) % TEMPLATE_COUNT;
   const rng = rngFor(`tpl-${i}`);
-  const kinds = Object.keys(TEMPLATE_KINDS) as TemplateKind[];
-  let kind = kinds[Math.floor(rng() * kinds.length)];
-  const ind = pick(rng, INDUSTRIES);
-  let size = TEMPLATE_KINDS[kind];
-  const pair = pick(rng, FONT_PAIRINGS);
-  const isHalloween = ind.name === 'Halloween';
-  if (isHalloween && rng() > 0.35) {
-    kind = pick(rng, HALLOWEEN_KINDS) as TemplateKind;
-    size = TEMPLATE_KINDS[kind];
-  }
-  const hpair = isHalloween ? pick(rng, HALLOWEEN_FONT_PAIRINGS) : pair;
+  const industry = pick(rng, INDUSTRIES);
+  const isHalloween = industry.name === 'Halloween';
+  const kinds = isHalloween ? (HALLOWEEN_KINDS as unknown as TemplateKind[]) : kindsForIndustry(industry.name);
+  const kind = kinds[Math.floor(rng() * kinds.length)] ?? 'Poster';
+  const size = TEMPLATE_KINDS[kind];
+  const layouts = isHalloween ? (HALLOWEEN_LAYOUT_NAMES as unknown as string[]) : (LAYOUTS_FOR_GROUP[groupForKind(kind)] ?? GENERIC_LAYOUTS);
+  const pair = isHalloween ? pick(rng, HALLOWEEN_FONT_PAIRINGS) : pick(rng, FONT_PAIRINGS);
+  const pool = motifPool(industry.name, isHalloween, MOTIFS.map((m) => m.id));
   return {
     index: i, kind, w: size.w, h: size.h,
     paletteIndex: isHalloween ? 64 + Math.floor(rng() * HALLOWEEN_PALETTE_COUNT) : Math.floor(rng() * PALETTE_COUNT),
-    layout: isHalloween && rng() > 0.45 ? pick(rng, HALLOWEEN_LAYOUT_NAMES) : pick(rng, LAYOUTS),
-    industry: ind.name,
-    title: pick(rng, ind.heads), subtitle: pick(rng, ind.subs), cta: pick(rng, ind.ctas),
-    motifId: isHalloween ? pick(rng, HALLOWEEN_MOTIF_POOL) : pick(rng, MOTIFS).id,
-    headlineFont: hpair.headline, bodyFont: hpair.body,
+    layout: layouts[Math.floor(rng() * layouts.length)] ?? 'Centered',
+    industry: industry.name,
+    title: pick(rng, industry.heads), subtitle: pick(rng, industry.subs), cta: pick(rng, industry.ctas),
+    motifId: pool.length ? pool[Math.floor(rng() * pool.length)] : MOTIFS[0].id,
+    headlineFont: pair.headline, bodyFont: pair.body,
   };
 }
 /** Dedicated Halloween template space: every axis is Halloween-specific. */

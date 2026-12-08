@@ -21,8 +21,11 @@ try {
   const manifest = quality.buildHolidayAssetRegistry(HOLIDAY_ELEMENTS);
   const templateManifest = quality.buildHolidayTemplateRegistry(HOLIDAY_TEMPLATES);
 
-  assert.equal(HOLIDAY_ELEMENTS.length, 20, 'source motif count');
-  assert.equal(HOLIDAY_TEMPLATES.length, 12, 'curated template count');
+  assert.ok(HOLIDAY_ELEMENTS.length >= 20, 'source motif count');
+  assert.ok(HOLIDAY_TEMPLATES.length >= 12, 'curated template count');
+  assert.equal(new Set(HOLIDAY_ELEMENTS.map((x) => x.id)).size, HOLIDAY_ELEMENTS.length, 'unique element IDs');
+  assert.equal(new Set(HOLIDAY_TEMPLATES.map((x) => x.id)).size, HOLIDAY_TEMPLATES.length, 'unique template IDs');
+  assert.ok(HOLIDAY_TEMPLATES.every((x) => HOLIDAY_ELEMENTS.some((e) => e.id === x.motif)), 'every curated template resolves its element');
   assert.equal(manifest.length, HOLIDAY_ELEMENTS.length);
   assert.equal(templateManifest.length, HOLIDAY_TEMPLATES.length);
   assert.equal(new Set(manifest.map((x) => x.assetId)).size, manifest.length, 'stable unique asset IDs');

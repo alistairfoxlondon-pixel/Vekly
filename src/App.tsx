@@ -19,7 +19,9 @@ import {
 import { HOLIDAY_ELEMENTS, HOLIDAY_TEMPLATES } from './lib/holiday';
 import { inspectHolidayLibrary, inspectHolidayTemplates } from './lib/assetQuality';
 import { searchElementCatalog } from './lib/assetSearch';
-import { createTemplatePreviewUrl } from './lib/templatePreview';
+import { buildTemplatePreview, type PreviewArtwork } from './lib/templatePreview';
+import { templateThumbSvg } from './lib/templateThumb';
+import { renderTemplateScene, specForCurated } from './lib/templateRenderer';
 import { sanitizeSvgForImport, svgDataUrlToText, svgTextToDataUrl } from './lib/svgSafety';
 import { generateAiBackground, proceduralBackground, removeBackgroundAI, srcToDataURL, upscaleAI } from './lib/ai';
 import { exportAI, exportEPS, exportJSON, exportPDF, exportPSD, exportRaster, exportSVG } from './lib/exporters';
@@ -50,11 +52,10 @@ function starPoints(cx: number, cy: number, outer: number, inner: number, n = 5)
   }
   return pts;
 }
-const curatedTemplates: TemplateSpec[] = HOLIDAY_TEMPLATES.map((t, i) => ({
-  index: -i - 1, kind: t.kind, ...TEMPLATE_KINDS[t.kind], paletteIndex: 0,
-  layout: t.layout, industry: t.event, title: t.title, subtitle: t.subtitle, cta: t.cta,
-  motifId: t.motif, headlineFont: 'Georgia', bodyFont: 'Arial',
-}));
+const curatedTemplates: TemplateSpec[] = HOLIDAY_TEMPLATES.flatMap((_, i) => {
+  const spec = specForCurated(-i - 1);
+  return spec ? [spec] : [];
+});
 function queryMatches(query: string, ...fields: string[]): boolean {
   const tokens = query.trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   if (!tokens.length) return true;
@@ -62,25 +63,15 @@ function queryMatches(query: string, ...fields: string[]): boolean {
   return tokens.every((token) => searchable.includes(token));
 }
 
-function TemplatePreview({ spec, h = 168 }: { spec: TemplateSpec; h?: number }) {
-  const curated = spec.index < 0 ? HOLIDAY_TEMPLATES[-spec.index - 1] : undefined;
-  const curatedMotif = curated && HOLIDAY_ELEMENTS.find((item) => item.id === curated.motif);
-  const pal = getPalette(spec.paletteIndex);
-  const motif = getAsset(spec.index, 3);
-  const svg = assetSvg({ ...motif, motifId: spec.motifId, paletteIndex: spec.paletteIndex, rotation: 0, cluster: false });
-  if (curated && curatedMotif) return <div className="curated-thumb" style={{ height: h, background: curated.background, color: curated.ink }}><span className="curated-thumb-motif" dangerouslySetInnerHTML={{ __html: curatedMotif.svg }} /><span className="curated-thumb-event" style={{ color: curated.accent }}>{curated.event}</span><strong>{curated.title}</strong><small>{curated.subtitle}</small></div>;
-  const blockClass = spec.layout.includes('Bottom') ? 'tpl-block bottom'
-    : spec.layout.includes('Top') ? 'tpl-block top'
-    : spec.layout.includes('Split') || spec.layout.includes('Side') || spec.layout.includes('Rail') ? 'tpl-block' : '';
-  return (
-    <div className={`tpl-preview${blockClass === 'tpl-block' ? ' with-side' : ''}`} style={{ height: h, background: pal.colors[4] }}>
-      {blockClass && <div className={blockClass} style={{ background: pal.colors[0] }} />}
-      <div className="tpl-circle" style={{ background: pal.colors[1] }} />
-      <div className="tpl-motif" dangerouslySetInnerHTML={{ __html: svg }} />
-      <div className="tpl-title" style={{ color: pal.colors[3], fontFamily: spec.headlineFont }}>{spec.title}</div>
-      <div className="tpl-cta" style={{ background: pal.colors[0], color: textOn(pal.colors[0]), fontFamily: spec.bodyFont }}>{spec.cta}</div>
-    </div>
-  );
+function TemplatePreview({ spec, h = 168, fontEpoch = 0 }: { spec: TemplateSpec; h?: number; fontEpoch?: number }) {
+  const svg = useMemo(() => {
+    try {
+      return templateThumbSvg(spec);
+    } catch {
+      return '';
+    }
+  }, [spec.index, spec.w, spec.h, spec.kind, spec.layout, fontEpoch]);
+  return <div className="tpl-thumb" style={{ height: h }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
 /** Auto-loads more content when scrolled into view, with a three-dot loading animation. */
@@ -120,9 +111,12 @@ export default function App() {
   const [elementPreview, setElementPreview] = useState<{ id: string; label: string; svg: string } | null>(null);
   const [elementPreviewBg, setElementPreviewBg] = useState<'checker' | 'light' | 'dark'>('checker');
   const [elementPreviewZoom, setElementPreviewZoom] = useState(1);
-  const [previewImage, setPreviewImage] = useState('');
-  const [previewError, setPreviewError] = useState(false);
+  const [previewArt, setPreviewArt] = useState<PreviewArtwork | null>(null);
+  const [previewStatus, setPreviewStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [previewError, setPreviewError] = useState('');
   const [previewAttempt, setPreviewAttempt] = useState(0);
+  const [previewZoom, setPreviewZoom] = useState(1);
+  const [previewBackdrop, setPreviewBackdrop] = useState<'light' | 'dark' | 'checker'>('checker');
   const [tab, setTab] = useState<Tab>('templates');
   const [title, setTitle] = useState('Untitled design');
   const [design, setDesign] = useState({ w: 800, h: 1100 });
@@ -205,6 +199,17 @@ export default function App() {
   };
   useEffect(() => { fitStage(); }, [zoomFactor, design.w, design.h, view]);
   useEffect(() => { if (tab === 'text' || view === 'home') preloadFontPreviews(); }, [tab, view]);
+
+  // Fonts arriving changes measured text, so re-issue the SVG thumbnails once.
+  const [fontEpoch, setFontEpoch] = useState(0);
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.fonts) return;
+    let alive = true;
+    const bump = () => { if (alive) setFontEpoch((epoch) => epoch + 1); };
+    document.fonts.ready.then(bump).catch(() => undefined);
+    document.fonts.addEventListener('loadingdone', bump);
+    return () => { alive = false; document.fonts.removeEventListener('loadingdone', bump); };
+  }, []);
   useEffect(() => {
     const wrap = wrapRef.current; if (!wrap) return;
     const ro = new ResizeObserver(() => fitStage());
@@ -351,252 +356,11 @@ export default function App() {
   }
 
   /* ---------------- templates / blank / starter ---------------- */
-  async function renderTemplate(cv: Canvas, spec: TemplateSpec) {
-    const pal = getPalette(spec.paletteIndex);
-    const L = spec.layout;
-    const w = spec.w, h = spec.h, short = Math.min(w, h);
-    cv.setDimensions({ width: w, height: h });
-    cv.clear(); cv.backgroundColor = pal.colors[4];
-    const bg = new Rect({ left: 0, top: 0, width: w, height: h, fill: pal.colors[4], name: 'Background', selectable: true, evented: false, lockMovementX: true, lockMovementY: true, lockRotation: true, lockScalingX: true, lockScalingY: true });
-    tag(bg, 'Background', 'background'); bg.set('name', '__bg'); cv.add(bg);
-    async function addTemplateSvg(svg: string, size: number, x: number, y: number, name: string) {
-      const parsed = await loadSVGFromString(svg);
-      const objects = parsed.objects.filter((o): o is NonNullable<typeof o> => o !== null);
-      if (!objects.length) throw new Error('Template motif could not be loaded');
-      const group = fabricUtil.groupSVGElements(objects, parsed.options);
-      tag(group, name, 'element');
-      group.set({ left: x, top: y, originX: 'center', originY: 'center' });
-      group.scaleToWidth(size); cv.add(group);
-    }
-    const curated = spec.index < 0 ? HOLIDAY_TEMPLATES[-spec.index - 1] : undefined;
-    if (curated) {
-      const motif = HOLIDAY_ELEMENTS.find((item) => item.id === curated.motif);
-      if (!motif) throw new Error('Collection motif not found');
-      bg.set('fill', curated.background); cv.backgroundColor = curated.background;
-      const unit = Math.min(w, h);
-      const isSplit = curated.layout === 'split';
-      const margin = w * 0.085;
-      if (curated.layout === 'frame') cv.add(new Rect({ left: margin * 0.65, top: margin * 0.65, width: w - margin * 1.3, height: h - margin * 1.3, fill: 'transparent', stroke: curated.accent, strokeWidth: unit * 0.003, name: 'Frame' }));
-      if (curated.layout === 'arch') cv.add(new Rect({ left: w * 0.22, top: h * 0.065, width: w * 0.56, height: h * 0.35, rx: w * 0.28, ry: w * 0.28, fill: curated.accent, opacity: 0.14, name: 'Arch' }));
-      if (isSplit) cv.add(new Rect({ left: w * 0.56, top: 0, width: w * 0.44, height: h, fill: curated.accent, opacity: 0.12, name: 'Side panel' }));
-      await addTemplateSvg(motif.svg, unit * (isSplit ? 0.35 : 0.32), isSplit ? w * 0.78 : w / 2, h * (isSplit ? 0.41 : 0.235), 'Illustration');
-      const textWidth = isSplit ? w * 0.44 : w * 0.78;
-      const x = isSplit ? margin : w / 2;
-      const origin = isSplit ? 'left' : 'center';
-      const align = isSplit ? 'left' : 'center';
-      let y = h * (isSplit ? 0.18 : 0.46);
-      const addText = (text: string, fontSize: number, color: string, name: string, opts: Record<string, unknown> = {}) => {
-        const object = new Textbox(text, { left: x, top: y, width: textWidth, originX: origin, fontSize, fill: color, textAlign: align, ...opts });
-        tag(object, name, 'textbox'); cv.add(object); y += object.height + unit * 0.035; return object;
-      };
-      addText(curated.event, unit * 0.022, curated.accent, 'Event', { fontFamily: 'Arial', fontWeight: 'bold', charSpacing: 100 });
-      addText(curated.title, unit * (isSplit ? 0.067 : 0.073), curated.ink, 'Headline', { fontFamily: 'Georgia', fontWeight: 'bold', lineHeight: 1.08 });
-      addText(curated.subtitle, unit * 0.029, curated.ink, 'Subheading', { fontFamily: 'Arial', lineHeight: 1.3 });
-      cv.add(new Rect({ left: isSplit ? x : x - unit * 0.05, top: y, width: unit * 0.1, height: Math.max(2, unit * 0.004), fill: curated.accent, name: 'Divider' }));
-      y += unit * 0.035;
-      addText(curated.cta, unit * 0.019, curated.accent, 'Details', { fontFamily: 'Arial', fontWeight: 'bold', charSpacing: 60 });
-      cv.discardActiveObject(); cv.requestRenderAll(); return;
-    }
-      const side = /Split|Side|Rail|Two Column|Overlay|Grid/.test(L);
-      const left = /Editorial|Left/.test(L);
-      const centered = !side && !left;
-      const tx = centered ? w / 2 : side ? w * 0.07 : w * 0.08;
-      const align: CanvasTextAlign = centered ? 'center' : 'left';
-      const textW = Math.min(w * (centered ? 0.82 : side ? 0.44 : 0.6), 820);
-      const rng = rngFor(`tpl-deco-${spec.index}`);
-      const decoKind = Math.floor(rng() * 4);
-      const decoName = 'Decoration';
-      if (decoKind === 0) {
-        const dot = Math.max(3, short * 0.008), gap = dot * 2.6;
-        for (let r = 0; r < 5; r++) for (let col = 0; col < 6; col++) {
-          cv.add(new Circle({ left: w * 0.87 - col * gap, top: h * 0.07 + r * gap, radius: dot / 2, fill: pal.colors[0], opacity: 0.5, name: decoName }));
-        }
-      } else if (decoKind === 1) {
-        const archW = short * 0.5;
-        cv.add(new Rect({ left: -archW * 0.35, top: h - archW * 0.55, width: archW, height: archW, fill: pal.colors[1], opacity: 0.18, name: decoName }));
-      } else if (decoKind === 2) {
-        cv.add(new Triangle({ left: w - short * 0.42, top: -short * 0.12, width: short * 0.5, height: short * 0.5, angle: 90, fill: pal.colors[2], opacity: 0.22, name: decoName }));
-      } else {
-        for (let i = 0; i < 4; i++) cv.add(new Rect({ left: 0, top: h - short * 0.16 + i * short * 0.035, width: w, height: short * 0.016, fill: i % 2 ? pal.colors[0] : pal.colors[1], opacity: 0.5, name: decoName }));
-      }
-      if (/Badge|Arch/.test(L)) {
-        const bx = centered ? w / 2 : w * 0.72, by = h * 0.24, br = short * 0.19;
-        cv.add(new Circle({ left: bx - br, top: by - br, radius: br, fill: pal.colors[0], opacity: 0.16, name: decoName }));
-      }
-      if (side) cv.add(new Rect({ left: w * 0.58, top: 0, width: w * 0.42, height: h, fill: pal.colors[1], opacity: 0.14, name: decoName }));
-      if (/Diagonal/.test(L)) {
-        const panel = new Path(`M ${w * 0.5} 0 L ${w} 0 L ${w} ${h} L ${w * 0.72} ${h} Z`, { fill: pal.colors[1], opacity: 0.85, name: decoName });
-        tag(panel, 'Diagonal panel', 'shape'); cv.add(panel);
-      }
-      if (/Wave/.test(L)) {
-        const baseY = h * 0.84, amp = short * 0.045;
-        const wave = new Path(`M 0 ${h} L 0 ${baseY} Q ${w * 0.25} ${baseY - amp * 2} ${w * 0.5} ${baseY} Q ${w * 0.75} ${baseY + amp * 2} ${w} ${baseY} L ${w} ${h} Z`, { fill: pal.colors[1], opacity: 0.8, name: decoName });
-        tag(wave, 'Wave footer', 'shape'); cv.add(wave);
-      }
-      if (/Frame/.test(L) || spec.kind === 'Certificate' || spec.kind === 'Window Poster') {
-        const inset = Math.max(10, short * 0.04);
-        const fr = new Rect({ left: inset, top: inset, width: w - inset * 2, height: h - inset * 2, fill: 'transparent', stroke: pal.colors[0], strokeWidth: Math.max(2, short * 0.005), name: 'Frame' });
-        tag(fr, 'Frame', 'shape'); cv.add(fr);
-      }
-      if (spec.kind === 'Certificate') {
-        const inset2 = Math.max(16, short * 0.056);
-        const fr2 = new Rect({ left: inset2, top: inset2, width: w - inset2 * 2, height: h - inset2 * 2, fill: 'transparent', stroke: pal.colors[2], strokeWidth: Math.max(1.2, short * 0.0025), name: 'Inner frame' });
-        tag(fr2, 'Inner frame', 'shape'); cv.add(fr2);
-        const sealX = w * 0.86, sealY = h * 0.84, sealR = short * 0.038;
-        const ribbonL = new Rect({ left: sealX - sealR * 0.45, top: sealY + sealR * 0.55, width: sealR * 0.42, height: sealR * 1.1, fill: pal.colors[1], angle: 18, name: 'Seal ribbon' });
-        tag(ribbonL, 'Seal ribbon', 'shape'); cv.add(ribbonL);
-        const seal = new Circle({ left: sealX - sealR, top: sealY - sealR, radius: sealR, fill: pal.colors[0], name: 'Seal' });
-        tag(seal, 'Seal', 'shape'); cv.add(seal);
-        const hub = new Circle({ left: sealX - sealR * 0.45, top: sealY - sealR * 0.45, radius: sealR * 0.45, fill: pal.colors[4], name: 'Seal center' });
-        tag(hub, 'Seal center', 'shape'); cv.add(hub);
-      }
-      if (spec.kind.includes('Ticket')) {
-        const perfX = w * 0.78;
-        const perf = new Line([perfX, 0, perfX, h], { stroke: pal.colors[3], strokeWidth: Math.max(2, short * 0.004), strokeDashArray: [short * 0.02, short * 0.014], opacity: 0.55, name: 'Perforation' });
-        tag(perf, 'Perforation', 'shape'); cv.add(perf);
-        const notchR = short * 0.028;
-        [0, h].forEach((ny) => {
-          const notch = new Circle({ left: perfX - notchR, top: ny - notchR, radius: notchR, fill: pal.colors[4], name: 'Ticket notch' });
-          tag(notch, 'Ticket notch', 'shape'); cv.add(notch);
-        });
-      }
-      if (/Grid/.test(L) && !/Collage/.test(L)) {
-        const tileA = new Rect({ left: 0, top: 0, width: w / 2, height: h / 2, fill: pal.colors[1], opacity: 0.32, name: decoName });
-        tag(tileA, 'Grid tile', 'shape'); cv.add(tileA);
-        const tileB = new Rect({ left: w / 2, top: h / 2, width: w / 2, height: h / 2, fill: pal.colors[2], opacity: 0.32, name: decoName });
-        tag(tileB, 'Grid tile', 'shape'); cv.add(tileB);
-      }
-      if (/Overlay/.test(L)) {
-        const ov = new Rect({ left: w * 0.58, top: 0, width: w * 0.42, height: h, fill: pal.colors[0], opacity: 0.92, name: 'Overlay panel' });
-        tag(ov, 'Overlay panel', 'shape'); cv.add(ov);
-      }
-      if (spec.kind === 'Vinyl Sleeve') {
-        const recX = w / 2, recY = h * 0.44, recR = short * 0.3;
-        const rec = new Circle({ left: recX - recR, top: recY - recR, radius: recR, fill: pal.colors[1], name: 'Vinyl record' });
-        tag(rec, 'Vinyl record', 'shape'); cv.add(rec);
-        const lab = new Circle({ left: recX - recR * 0.36, top: recY - recR * 0.36, radius: recR * 0.36, fill: pal.colors[4], name: 'Record label' });
-        tag(lab, 'Record label', 'shape'); cv.add(lab);
-        const hole = new Circle({ left: recX - recR * 0.07, top: recY - recR * 0.07, radius: recR * 0.07, fill: pal.colors[3], name: 'Record hole' });
-        tag(hole, 'Record hole', 'shape'); cv.add(hole);
-      }
-      if (spec.kind === 'Rollup Banner') {
-        const bandTop = new Rect({ left: 0, top: 0, width: w, height: h * 0.09, fill: pal.colors[0], name: 'Top band' });
-        tag(bandTop, 'Top band', 'shape'); cv.add(bandTop);
-        const bandBot = new Rect({ left: 0, top: h * 0.91, width: w, height: h * 0.09, fill: pal.colors[0], name: 'Bottom band' });
-        tag(bandBot, 'Bottom band', 'shape'); cv.add(bandBot);
-      }
-      if (spec.kind === 'App Screenshot') {
-        const fx = w * 0.19, fy = h * 0.07, fw = w * 0.62, fh = h * 0.86;
-        const dev = new Rect({ left: fx, top: fy, width: fw, height: fh, fill: 'transparent', stroke: pal.colors[3], strokeWidth: Math.max(3, short * 0.012), name: 'Device frame' });
-        tag(dev, 'Device frame', 'shape'); cv.add(dev);
-        const notchDot = new Circle({ left: w / 2 - short * 0.012, top: fy + short * 0.02, radius: short * 0.012, fill: pal.colors[3], name: 'Device notch' });
-        tag(notchDot, 'Device notch', 'shape'); cv.add(notchDot);
-      }
-      if (spec.kind === 'Hanging Sign') {
-        const bar = new Rect({ left: w * 0.16, top: 0, width: w * 0.68, height: short * 0.028, fill: pal.colors[3], name: 'Sign bar' });
-        tag(bar, 'Sign bar', 'shape'); cv.add(bar);
-        [w * 0.3, w * 0.7].forEach((chainX) => {
-          const chain = new Line([chainX, short * 0.028, chainX, h * 0.13], { stroke: pal.colors[3], strokeWidth: Math.max(2, short * 0.004), name: 'Sign chain' });
-          tag(chain, 'Sign chain', 'shape'); cv.add(chain);
-        });
-        const signBoard = new Rect({ left: w * 0.2, top: h * 0.13, width: w * 0.6, height: h * 0.52, fill: 'transparent', stroke: pal.colors[0], strokeWidth: Math.max(3, short * 0.006), name: 'Sign board' });
-        tag(signBoard, 'Sign board', 'shape'); cv.add(signBoard);
-      }
-      if (/Zigzag/.test(L)) {
-        const zy = h * 0.66, zamp = short * 0.035, zsteps = 8;
-        let zd = `M 0 ${zy}`;
-        for (let i = 1; i <= zsteps; i++) zd += ` L ${((w / zsteps) * i).toFixed(1)} ${(zy + (i % 2 ? -zamp : zamp)).toFixed(1)}`;
-        const zig = new Path(zd, { fill: 'transparent', stroke: pal.colors[0], strokeWidth: Math.max(2, short * 0.007), strokeLinejoin: 'round', name: 'Zigzag divider' });
-        tag(zig, 'Zigzag divider', 'shape'); cv.add(zig);
-      }
-      if (/Circle Frame/.test(L)) {
-        const cfr = new Circle({ left: w / 2 - short * 0.36, top: h * 0.4 - short * 0.36, radius: short * 0.36, fill: 'transparent', stroke: pal.colors[1], strokeWidth: Math.max(2, short * 0.008), name: 'Circle frame' });
-        tag(cfr, 'Circle frame', 'shape'); cv.add(cfr);
-      }
-      if (spec.kind === 'Gift Card') {
-        const chip = new Rect({ left: w * 0.09, top: h * 0.34, width: w * 0.17, height: h * 0.2, rx: short * 0.02, ry: short * 0.02, fill: pal.colors[2], name: 'Card chip' });
-        tag(chip, 'Card chip', 'shape'); cv.add(chip);
-        const stripe = new Rect({ left: 0, top: 0, width: w, height: h * 0.14, fill: pal.colors[0], name: 'Card stripe' });
-        tag(stripe, 'Card stripe', 'shape'); cv.add(stripe);
-      }
-      if (spec.kind === 'Postcard') {
-        const stamp = new Rect({ left: w * 0.8, top: h * 0.06, width: w * 0.13, height: h * 0.19, fill: 'transparent', stroke: pal.colors[0], strokeWidth: Math.max(2, short * 0.005), name: 'Stamp' });
-        tag(stamp, 'Stamp', 'shape'); cv.add(stamp);
-        const postmark = new Circle({ left: w * 0.79 - short * 0.05, top: h * 0.05, radius: short * 0.05, fill: 'transparent', stroke: pal.colors[3], strokeWidth: Math.max(1.5, short * 0.004), opacity: 0.6, name: 'Postmark' });
-        tag(postmark, 'Postmark', 'shape'); cv.add(postmark);
-      }
-      if (spec.kind === 'Phone Case') {
-        const camCut = new Rect({ left: w * 0.09, top: h * 0.05, width: w * 0.3, height: h * 0.13, rx: short * 0.02, ry: short * 0.02, fill: 'transparent', stroke: pal.colors[3], strokeWidth: Math.max(2, short * 0.006), name: 'Camera cutout' });
-        tag(camCut, 'Camera cutout', 'shape'); cv.add(camCut);
-        const lens1 = new Circle({ left: w * 0.16, top: h * 0.085, radius: short * 0.022, fill: 'transparent', stroke: pal.colors[3], strokeWidth: Math.max(1.5, short * 0.004), name: 'Lens ring' });
-        tag(lens1, 'Lens ring', 'shape'); cv.add(lens1);
-        const btnEdge = new Rect({ left: w * 0.985, top: h * 0.22, width: w * 0.015, height: h * 0.09, fill: pal.colors[3], name: 'Side button' });
-        tag(btnEdge, 'Side button', 'shape'); cv.add(btnEdge);
-      }
-      if (spec.kind === 'Shopping Bag') {
-        const bagTop = h * 0.32;
-        [w * 0.42, w * 0.58].forEach((hx) => {
-          const handle = new Path(`M ${hx - short * 0.08} ${bagTop} A ${short * 0.08} ${short * 0.08} 0 0 1 ${hx + short * 0.08} ${bagTop}`, { fill: 'transparent', stroke: pal.colors[3], strokeWidth: Math.max(2, short * 0.006), name: 'Bag handle' });
-          tag(handle, 'Bag handle', 'shape'); cv.add(handle);
-        });
-        const bagBody = new Rect({ left: w * 0.23, top: bagTop, width: w * 0.54, height: h * 0.5, fill: 'transparent', stroke: pal.colors[0], strokeWidth: Math.max(3, short * 0.006), name: 'Bag outline' });
-        tag(bagBody, 'Bag outline', 'shape'); cv.add(bagBody);
-      }
-      const motifSize = short * 0.3;
-      const motifX = centered ? w / 2 : side ? w * 0.79 : w * 0.78;
-      const motifY = h * (centered ? 0.22 : 0.36);
-      const motifSvg = assetSvg({ id: 't', categoryIndex: spec.index, motifId: spec.motifId, label: spec.industry, paletteIndex: spec.paletteIndex + 5, mode: 'duotone', rotation: 0, cluster: false });
-      await addTemplateSvg(motifSvg, motifSize, motifX, motifY, spec.industry);
-      if (/Collage|Scatter/.test(L)) {
-        const m2 = MOTIFS[(spec.index + 11) % MOTIFS.length];
-        const m3 = MOTIFS[(spec.index + 23) % MOTIFS.length];
-        await addTemplateSvg(assetSvg({ id: 't2', categoryIndex: 1, motifId: m2.id, label: m2.label, paletteIndex: spec.paletteIndex + 9, mode: 'filled', rotation: 12, cluster: false }), motifSize * 0.4, w * 0.15, h * 0.2, m2.label);
-        await addTemplateSvg(assetSvg({ id: 't3', categoryIndex: 2, motifId: m3.id, label: m3.label, paletteIndex: spec.paletteIndex + 17, mode: 'outline', rotation: -8, cluster: false }), motifSize * 0.34, w * 0.88, h * 0.6, m3.label);
-      }
-      cv.discardActiveObject();
-      const gap = short * 0.018;
-      let y = h * (centered ? 0.46 : 0.18);
-      const frng = rngFor(`tpl-fonts-${spec.index}`);
-      const HEADLINE_FONTS = ['Playfair Display', 'Montserrat', 'Bebas Neue', 'Poppins', 'Fraunces', 'DM Serif Display', 'Libre Baskerville', 'Merriweather', 'Lora', 'Cormorant Garamond', 'Abril Fatface', 'Alfa Slab One', 'Oswald', 'Archivo Black', 'Cormorant Garamond', 'Cinzel'];
-      const SCRIPT_FONTS = ['Caveat', 'Pacifico', 'Dancing Script', 'Great Vibes'];
-      const BODY_FONTS = ['Inter', 'Montserrat', 'Poppins', 'Roboto', 'Open Sans', 'Lato', 'Source Sans 3'];
-      const useScript = frng() < 0.18;
-      const headlineFont = spec.headlineFont || (useScript ? SCRIPT_FONTS[Math.floor(frng() * SCRIPT_FONTS.length)] : HEADLINE_FONTS[Math.floor(frng() * HEADLINE_FONTS.length)]);
-      const bodyFont = spec.bodyFont || BODY_FONTS[Math.floor(frng() * BODY_FONTS.length)];
-      ensureFontLoaded(headlineFont);
-      ensureFontLoaded(bodyFont);
-      try {
-        await Promise.race([
-          Promise.all([document.fonts.load(`700 60px "${headlineFont}"`), document.fonts.load(`400 24px "${bodyFont}"`), document.fonts.load(`700 24px "${bodyFont}"`)]),
-          new Promise((r) => setTimeout(r, 3000)),
-        ]);
-      } catch { /* fall back to metric-compatible system rendering */ }
-      const kicker = new Textbox(spec.industry.toUpperCase(), { left: tx, top: y, width: textW, originX: centered ? 'center' : 'left', fontSize: Math.max(12, short * 0.021), fontFamily: bodyFont, fontWeight: 'bold', charSpacing: 140, fill: pal.colors[0], textAlign: align });
-      tag(kicker, 'Category', 'textbox'); cv.add(kicker); y += kicker.height + gap * 0.6;
-      const title = new Textbox(spec.title, { left: tx, top: y, width: textW, originX: centered ? 'center' : 'left', fontSize: Math.max(26, short * 0.072), fontFamily: headlineFont, fontWeight: 'bold', fill: pal.colors[3], textAlign: align, lineHeight: 1.04 });
-      tag(title, 'Headline', 'textbox'); cv.add(title); y += title.height + gap;
-      cv.add(new Rect({ left: centered ? tx - short * 0.045 : tx, top: y, width: short * 0.09, height: Math.max(4, short * 0.01), fill: pal.colors[0], name: 'Rule' }));
-      y += Math.max(4, short * 0.01) + gap;
-      const sub = new Textbox(spec.subtitle, { left: tx, top: y, width: textW * 0.92, originX: centered ? 'center' : 'left', fontSize: Math.max(15, short * 0.03), fontFamily: bodyFont, fill: pal.colors[3], opacity: 0.72, textAlign: align });
-      tag(sub, 'Subheading', 'textbox'); cv.add(sub); y += sub.height + gap * 1.4;
-      const ctaSize = Math.max(14, short * 0.028);
-      const ctaX = centered ? tx : tx + textW * 0.3;
-      const ctaText = new Textbox(spec.cta, { left: ctaX, top: y + short * 0.02, originX: 'center', width: textW * 0.6, fontSize: ctaSize, fontFamily: bodyFont, fontWeight: 'bold', fill: textOn(pal.colors[0]), textAlign: 'center' });
-      const padX = short * 0.035, padY = short * 0.018;
-      const btnW = Math.min(textW, ctaText.width + padX * 2), btnH = ctaText.height + padY * 2;
-      const btn = new Rect({ left: ctaX, top: y, width: btnW, height: btnH, fill: pal.colors[0], originX: 'center', name: 'Button background' });
-      btn.setCoords();
-      ctaText.set({ top: y + btnH / 2, originY: 'center' });
-      tag(btn, 'Button background', 'shape'); tag(ctaText, 'Button text', 'textbox');
-      cv.add(btn); cv.add(ctaText);
-      cv.discardActiveObject();
-      cv.requestRenderAll();
-  }
   async function applyTemplate(spec: TemplateSpec) {
     const cv = c(); if (!cv) return;
     applyingRef.current = true;
     try {
-      await renderTemplate(cv, spec);
+      await renderTemplateScene(cv, spec);
       const { w, h } = spec;
       setDesignSize(w, h);
       setPageBg(spec.index < 0 ? HOLIDAY_TEMPLATES[-spec.index - 1].background : getPalette(spec.paletteIndex).colors[4]);
@@ -643,7 +407,7 @@ export default function App() {
     cv.on('object:removed', scheduleHistory);
     cv.on('path:created', (e: any) => { tag(e.path, 'Drawing', 'path'); scheduleHistory(); bump(); });
     cv.on('text:changed', scheduleHistory);
-    if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') (window as any).__veklyCanvas = cv;
+    if (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') (window as any).__veklyCanvas = cv;
     window.setTimeout(() => { void applyPending(); }, 60);
   }
   useEffect(() => {
@@ -933,22 +697,44 @@ export default function App() {
   function openBlank(w: number, h: number, label: string) { pendingRef.current = { kind: 'blank', w, h, label }; projectIdRef.current = uid(); setView('editor'); if (canvasRef.current) window.setTimeout(() => void applyPending(), 30); }
   function openProject(p: SavedProject) { pendingRef.current = { kind: 'project', project: p }; setView('editor'); if (canvasRef.current) window.setTimeout(() => void applyPending(), 30); }
 
+  const previewCache = useRef(new Map<string, PreviewArtwork>());
+
   useEffect(() => {
-    if (!previewSpec) return;
+    if (!previewSpec) { setPreviewArt(null); setPreviewStatus('idle'); return; }
+    const key = `${previewSpec.index}|${previewSpec.w}x${previewSpec.h}|${previewSpec.kind}|${previewSpec.layout}`;
+    setPreviewZoom(1);
+    const cached = previewCache.current.get(key);
+    if (cached) { setPreviewArt(cached); setPreviewStatus('ready'); setPreviewError(''); return; }
+
     let cancelled = false;
     let canvas: Canvas | null = null;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setPreviewSpec(null); };
     window.addEventListener('keydown', onKeyDown);
-    setPreviewImage(''); setPreviewError(false);
+    setPreviewArt(null); setPreviewStatus('loading'); setPreviewError('');
     void (async () => {
       try {
         canvas = new Canvas(document.createElement('canvas'), { enableRetinaScaling: false });
-        await renderTemplate(canvas, previewSpec);
-        const previewUrl = createTemplatePreviewUrl(canvas);
-        if (!cancelled) setPreviewImage(previewUrl);
+        await renderTemplateScene(canvas, previewSpec);
+        const art = buildTemplatePreview(canvas);
+        if (!cancelled) {
+          previewCache.current.set(key, art);
+          if (previewCache.current.size > 24) previewCache.current.delete(previewCache.current.keys().next().value!);
+          setPreviewArt(art); setPreviewStatus('ready');
+        }
       } catch (error) {
         console.error('Template preview failed', error);
-        if (!cancelled) setPreviewError(true);
+        // Fall back to the deterministic scene renderer: it needs no canvas, so
+        // a browser quirk in one rendering path can never leave a blank dialog.
+        try {
+          const fallback = { svg: templateThumbSvg(previewSpec), width: previewSpec.w, height: previewSpec.h };
+          if (!cancelled) { setPreviewArt(fallback); setPreviewStatus('ready'); setPreviewError('Rendered with the fallback scene preview.'); }
+        } catch (fallbackError) {
+          console.error('Template fallback preview failed', fallbackError);
+          if (!cancelled) {
+            setPreviewStatus('error');
+            setPreviewError(error instanceof Error ? error.message : 'Unable to render this template.');
+          }
+        }
       } finally {
         if (canvas) await canvas.dispose();
       }
@@ -964,10 +750,30 @@ export default function App() {
   }, [elementPreview]);
 
   const templatePreviewDialog = previewSpec && <div className="preview-overlay" onClick={() => setPreviewSpec(null)}>
-    <div className="preview-dialog" role="dialog" aria-modal="true" aria-label="Template preview" onClick={(e) => e.stopPropagation()}>
-      <div className="preview-heading"><div><h2>{previewSpec.title}</h2><p>{previewSpec.kind} · {previewSpec.w} × {previewSpec.h}</p></div><button className="icon-btn" aria-label="Close preview" onClick={() => setPreviewSpec(null)}><X size={20} /></button></div>
-      <div className="preview-art">{previewImage ? <img src={previewImage} alt={`Preview of ${previewSpec.title}`} onError={() => { setPreviewImage(''); setPreviewError(true); }} /> : <p role={previewError ? 'alert' : undefined}>{previewError ? 'Unable to render this template.' : 'Rendering preview…'}</p>}</div>
-      <div className="preview-actions">{previewError && <button className="btn ghost" onClick={() => setPreviewAttempt((attempt) => attempt + 1)}>Retry preview</button>}<button className="btn ghost" onClick={() => setPreviewSpec(null)}>Cancel</button><button className="btn primary" disabled={!previewImage} onClick={() => { const selected = previewSpec; setPreviewSpec(null); if (view === 'home') openTemplate(selected); else void applyTemplate(selected); }}>Use template</button></div>
+    <div className="preview-dialog" role="dialog" aria-modal="true" aria-label={`Preview of ${previewSpec.title}`} onClick={(e) => e.stopPropagation()}>
+      <div className="preview-heading">
+        <div><h2>{previewSpec.title}</h2><p>{previewSpec.kind} · {previewSpec.w} × {previewSpec.h} · {previewSpec.industry}</p></div>
+        <button className="icon-btn" aria-label="Close preview" onClick={() => setPreviewSpec(null)}><X size={20} /></button>
+      </div>
+      <div className="preview-toolbar">
+        <label>Backdrop
+          <select value={previewBackdrop} onChange={(e) => setPreviewBackdrop(e.target.value as typeof previewBackdrop)}>
+            <option value="checker">Transparent</option><option value="light">Light</option><option value="dark">Dark</option>
+          </select>
+        </label>
+        <label>Zoom <input aria-label="Preview zoom" type="range" min={50} max={160} value={Math.round(previewZoom * 100)} onChange={(e) => setPreviewZoom(+e.target.value / 100)} /></label>
+        <button className="btn ghost sm" onClick={() => setPreviewZoom(1)}>Reset</button>
+      </div>
+      <div className={`preview-art ${previewBackdrop}`}>
+        {previewStatus === 'loading' && <div className="preview-loading" role="status"><span className="load-dots"><i /><i /><i /></span><span>Rendering preview…</span></div>}
+        {previewStatus === 'error' && <div className="preview-failure" role="alert"><b>This template could not be rendered.</b><span>{previewError}</span><button className="btn ghost sm" onClick={() => setPreviewAttempt((attempt) => attempt + 1)}>Try again</button></div>}
+        {previewArt && <div className="preview-svg" style={{ width: `${Math.round(previewArt.width * previewZoom * 0.6)}px` }} dangerouslySetInnerHTML={{ __html: previewArt.svg }} />}
+      </div>
+      <div className="preview-actions">
+        {previewError && previewStatus === 'ready' && <span className="preview-note">{previewError}</span>}
+        <button className="btn ghost" onClick={() => setPreviewSpec(null)}>Cancel</button>
+        <button className="btn primary" disabled={!previewArt} onClick={() => { const selected = previewSpec; setPreviewSpec(null); if (view === 'home') openTemplate(selected); else void applyTemplate(selected); }}>Use template</button>
+      </div>
     </div>
   </div>;
   const elementPreviewDialog = elementPreview && <div className="preview-overlay" onClick={() => setElementPreview(null)}>
@@ -1023,12 +829,12 @@ export default function App() {
             <span>{holidayAssetChecks.filter((x) => x.technicalStatus === 'pass').length} / {holidayAssetChecks.length} SVGs pass structural checks · {holidayTemplateChecks.filter((x) => x.technicalStatus === 'pass').length} / {holidayTemplateChecks.length} templates pass metadata checks.</span>
             <span>All still require visual, originality, cultural-context and licensing review. No commercial-use clearance is asserted.</span>
           </div>
-          <div className="tpl-grid">{curatedTemplates.filter((t) => (homeKind === 'All' || t.kind === homeKind) && queryMatches(deferredHomeQuery, t.title, t.subtitle, t.cta, t.industry, t.kind, t.motifId)).map((t) => <button key={t.index} className="tpl-card" onClick={() => setPreviewSpec(t)}><TemplatePreview spec={t} /><div className="tpl-meta"><b>{t.title}</b><span>{t.industry} · {t.kind}</span></div></button>)}</div>
+          <div className="tpl-grid">{curatedTemplates.filter((t) => (homeKind === 'All' || t.kind === homeKind) && queryMatches(deferredHomeQuery, t.title, t.subtitle, t.cta, t.industry, t.kind, t.motifId)).map((t) => <button key={t.index} className="tpl-card" onClick={() => setPreviewSpec(t)}><TemplatePreview spec={t} fontEpoch={fontEpoch} /><div className="tpl-meta"><b>{t.title}</b><span>{t.industry} · {t.kind}</span></div></button>)}</div>
           <div className="section-head"><h2>Templates</h2></div><p>Select a template to preview the actual design before using it.</p>
           <div className="tpl-grid">
             {homeTemplates.map((t) => (
               <button key={t.index} className="tpl-card" onClick={() => setPreviewSpec(t)}>
-                <TemplatePreview spec={t} />
+                <TemplatePreview spec={t} fontEpoch={fontEpoch} />
                 <div className="tpl-meta"><b>{t.title}</b><span>{t.kind} {t.industry}</span></div>
               </button>
             ))}

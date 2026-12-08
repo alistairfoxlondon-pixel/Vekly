@@ -7,3 +7,6 @@ src-tauri/target/
 .DS_Store
 downloads/
 *.crdownload
+
+# local QC scratch output
+scripts/.tmp/
