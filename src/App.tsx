@@ -203,6 +203,7 @@ export default function App() {
   const [panelQuery, setPanelQuery] = useState('');
   const [panelKind, setPanelKind] = useState('All');
   const [panelCount, setPanelCount] = useState(24);
+  const [panelVectorLimit, setPanelVectorLimit] = useState(24);
   const [catQuery, setCatQuery] = useState('');
   const [catIndex, setCatIndex] = useState(0);
   const [libFamily, setLibFamily] = useState<string>('all');
@@ -1240,19 +1241,22 @@ export default function App() {
           {tab === 'templates' && (
             <div className="panel-body">
               <div className="panel-head"><h3>Templates</h3><span className="panel-count">{VECTOR_TEMPLATES.length}</span></div>
-              <div className="search-box"><input value={panelQuery} onChange={(e) => setPanelQuery(e.target.value)} placeholder="Search templates" /></div>
+              <div className="search-box"><input value={panelQuery} onChange={(e) => { setPanelQuery(e.target.value); setPanelVectorLimit(24); }} placeholder="Search templates" /></div>
               <div className="chip-row">
                 {(['All', ...VECTOR_FAMILIES] as const).map((f) => (
-                  <button key={f} className={`chip ${vectorFamily === f ? 'on' : ''}`} aria-pressed={vectorFamily === f} onClick={() => setVectorFamily(f)}>{f}</button>
+                  <button key={f} className={`chip ${vectorFamily === f ? 'on' : ''}`} aria-pressed={vectorFamily === f} onClick={() => { setVectorFamily(f); setPanelVectorLimit(24); }}>{f}</button>
                 ))}
               </div>
               <div className="mini-vec-grid">
-                {panelVectors.slice(0, 24).map((t) => (
+                {panelVectors.slice(0, panelVectorLimit).map((t) => (
                   <button key={t.id} className="mini-vec" title={t.title} aria-label={t.title} onClick={() => setPreviewVector(t)}>
                     <span style={{ aspectRatio: `${t.w} / ${t.h}` }} dangerouslySetInnerHTML={{ __html: vectorSvg(t.id) }} />
                   </button>
                 ))}
               </div>
+              {panelVectors.length > panelVectorLimit && (
+                <button className="btn ghost panel-more" onClick={() => setPanelVectorLimit((v) => v + 24)}>More</button>
+              )}
               <h4 className="panel-sub">Occasions</h4>
               <div className="mini-tpl-grid">
                 {curatedTemplates.filter((t) => (panelKind === 'All' || t.kind === panelKind) && queryMatches(deferredPanelQuery, t.title, t.industry, t.subtitle, t.cta, t.kind, t.motifId)).slice(0, 12).map((t) => (
