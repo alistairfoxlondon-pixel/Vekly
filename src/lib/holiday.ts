@@ -1,4 +1,5 @@
 import { EXPANDED_ELEMENTS, EXPANDED_TEMPLATES } from './holidayExpansion';
+import { EXPANDED_ELEMENTS_2, EXPANDED_TEMPLATES_2 } from './holidayExpansion2';
 
 /** Original, hand-authored vector motifs. Each shape remains a separate SVG object. */
 const svg = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">${body}</svg>`;
@@ -49,5 +50,5 @@ const CORE_TEMPLATES: HolidayTemplate[] = [
 ];
 
 /** The curated library: core collection plus the worldwide expansion pack. */
-export const HOLIDAY_ELEMENTS: { id: string; label: string; svg: string }[] = [...CORE_ELEMENTS, ...EXPANDED_ELEMENTS];
-export const HOLIDAY_TEMPLATES: HolidayTemplate[] = [...CORE_TEMPLATES, ...(EXPANDED_TEMPLATES as HolidayTemplate[])];
+export const HOLIDAY_ELEMENTS: { id: string; label: string; svg: string }[] = [...CORE_ELEMENTS, ...EXPANDED_ELEMENTS, ...EXPANDED_ELEMENTS_2];
+export const HOLIDAY_TEMPLATES: HolidayTemplate[] = [...CORE_TEMPLATES, ...(EXPANDED_TEMPLATES as HolidayTemplate[]), ...(EXPANDED_TEMPLATES_2 as HolidayTemplate[])];

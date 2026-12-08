@@ -1,6 +1,9 @@
 # Holiday source assets: provenance and quality status
 
-The source library in `src/lib/holiday.ts` now contains **65 hand-authored SVG motif compositions** and **55 curated holiday template compositions**. The 2026-12 expansion pack (`src/lib/holidayExpansion.ts`) added 45 motifs and 43 templates covering Diwali, Eid, Lunar New Year, Hanukkah, Kwanzaa, Day of the Dead, Thanksgiving, Holi, Easter, Mother's/Father's Day, weddings, baby showers, housewarmings, graduation, Black Friday, back-to-school, awareness campaigns, film festivals, grand openings, Oktoberfest, carnival, autumn/winter, Christmas, Valentine's Day, New Year, remembrance, Pride, Earth Day, Canada Day, and summer retail.
+The source library in `src/lib/holiday.ts` now contains **85 hand-authored SVG motif compositions** and **75 curated holiday template compositions**.
+
+- `src/lib/holidayExpansion.ts` (pack 1) added 45 motifs and 43 templates: Diwali, Eid, Lunar New Year, Hanukkah, Kwanzaa, Day of the Dead, Thanksgiving, Holi, Easter, Mother's/Father's Day, weddings, baby showers, housewarmings, graduation, Black Friday, back-to-school, awareness campaigns, film festivals, grand openings, Oktoberfest, carnival, autumn/winter, Christmas, Valentine's Day, New Year, remembrance, Pride, Earth Day, Canada Day and summer retail.
+- `src/lib/holidayExpansion2.ts` (pack 2) added 20 motifs and 20 templates for St Patrick's Day, Cinco de Mayo, Ramadan nights, Mid-Autumn, Bastille Day, Lunar New Year prosperity, Thanksgiving pie socials, Hanukkah dreidel nights, Kwanzaa first fruits, Valentine lockets, Easter baskets, spring markets, winter solstice, summer beach series, harvest markets, back-to-school fairs, retirement, book launches, gallery openings and pet adoption.
 
 These are source records, not 100,000 assets, not a certified uniqueness count for the procedural catalog, and not automatically approved for commercial distribution.
 
@@ -10,12 +13,12 @@ Motifs are authored in the repository without downloaded artwork. This statement
 
 ## Current automated checks
 
-Run `npm run test:library` to validate the current source batch and fixtures. Current result: **65/65 SVG structure checks passed, 55/55 basic template metadata checks passed, no exact or paint-only structural duplicates, and every curated template resolves its referenced element.** The automated comparison is not perceptual image similarity and cannot assess originality, composition quality, trademark resemblance, or cultural respect.
+Run `npm run test:library` to validate the current source batch and fixtures. Current result: **85/85 SVG structure checks passed, 75/75 basic template metadata checks passed, no exact or paint-only structural duplicates, and every curated template resolves its referenced element.** The automated comparison is not perceptual image similarity and cannot assess originality, composition quality, trademark resemblance, or cultural respect.
 
 Independent raster QC (jsdom + `@resvg/resvg-js`, no browser required) renders the whole library and the generated catalog:
 
-- all 65 elements and 425 catalog motifs render with non-trivial ink coverage (no blank or degenerate artwork);
-- all 55 curated templates and one template per catalog kind (62 kinds sampled) serialize to valid SVG with visible copy;
+- all 85 elements and 425 catalog motifs render with non-trivial ink coverage (no blank or degenerate artwork);
+- all 75 curated templates and one template per catalog kind (62 kinds sampled) serialize to valid SVG with visible copy;
 - contact sheets are regenerated from `scripts/.tmp/qc/*.mjs` and reviewed by eye before release.
 
 The app presents template previews as inline SVG produced by the same Fabric renderer used to materialize the design, with a canvas-free fallback scene renderer, backdrop control, and zoom. Elements have a separate vector-source preview with zoom and checker/light/dark backgrounds. No inline preview rendering path depends on an `<img>` decode, which is what previously produced blank white previews. Neither feature substitutes for external export verification.

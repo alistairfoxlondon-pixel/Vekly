@@ -235,9 +235,10 @@ const splitPanel: Archetype = (ctx) => {
   const vertical = h >= w;
   const margin = unit * 0.075;
   if (vertical) {
-    const panelH = h * 0.44;
-    const stack = placeStack({ x: margin, y: panelH + unit * 0.055, w: w - margin * 2, h: h - panelH - unit * 0.055 - margin }, baseEntries(ctx), ctx.measure, {
-      align: 'left', valign: 'center', gap: 0.62, button: { fill: palette.accent, ink: palette.accentInk },
+    const panelH = h * 0.46;
+    const top = panelH + unit * 0.07;
+    const stack = placeStack({ x: margin, y: top, w: w - margin * 2, h: h - top - margin * 1.4 }, baseEntries(ctx), ctx.measure, {
+      align: 'left', valign: 'bottom', gap: 0.78, button: { fill: palette.accent, ink: palette.accentInk },
     });
     return [
       { t: 'rect', x: 0, y: 0, w, h: panelH, fill: panelTone(palette) },
@@ -265,14 +266,19 @@ const editorial: Archetype = (ctx) => {
   const { w, h, unit, palette } = ctx;
   const margin = unit * 0.085;
   const entries = baseEntries(ctx);
-  const stack = placeStack({ x: margin, y: h * 0.2, w: w * 0.72, h: h * 0.58 }, entries, ctx.measure, {
+  // Copy owns the top band; the illustration sits in its own bottom-right
+  // corner so measured text can never collide with it.
+  const stack = placeStack({ x: margin, y: h * 0.15, w: w - margin * 2, h: h * 0.46 }, entries, ctx.measure, {
     align: 'left', valign: 'top', gap: 0.7, button: { fill: palette.accent, ink: palette.accentInk },
   });
-  const motifSize = Math.min(w, h) * 0.46;
+  const motifSize = Math.min(w, h) * 0.52;
+  const motifCx = w * 0.74;
+  const motifCy = h * 0.77;
   return [
-    { t: 'rect', x: 0, y: h * 0.06, w: unit * 0.014, h: h * 0.24, fill: palette.accent },
-    { t: 'circle', cx: w - motifSize * 0.18, cy: h * 0.74, r: motifSize * 0.62, fill: withAlpha(palette.pop, 0.16) },
-    motifNode(ctx, w - motifSize * 0.16, h * 0.74, motifSize),
+    { t: 'rect', x: 0, y: h * 0.06, w: unit * 0.014, h: h * 0.22, fill: palette.accent },
+    { t: 'rect', x: margin, y: h * 0.63, w: w * 0.18, h: unit * 0.004, fill: withAlpha(palette.ink, 0.25) },
+    { t: 'circle', cx: motifCx, cy: motifCy, r: motifSize * 0.62, fill: withAlpha(palette.pop, 0.16) },
+    motifNode(ctx, motifCx, motifCy, motifSize),
     ...stack.nodes,
   ];
 };
@@ -468,7 +474,7 @@ const patternField: Archetype = (ctx) => {
   ], ctx.measure, { align: 'center', valign: 'center', gap: 0.6 });
   return [
     ...nodes,
-    { t: 'rect', x: (w - plateW) / 2 - unit * 0.05, y: h * 0.38 - unit * 0.05, w: plateW + unit * 0.1, h: h * 0.3 + unit * 0.1, rx: unit * 0.02, fill: withAlpha(palette.bg, 0.97), stroke: withAlpha(palette.ink, 0.12), strokeWidth: Math.max(1, unit * 0.002) },
+    { t: 'rect', x: (w - plateW) / 2 - unit * 0.05, y: h * 0.38 - unit * 0.05, w: plateW + unit * 0.1, h: h * 0.3 + unit * 0.1, rx: unit * 0.02, fill: palette.surface, stroke: withAlpha(palette.ink, 0.14), strokeWidth: Math.max(1, unit * 0.002) },
     ...stack.nodes,
   ];
 };
