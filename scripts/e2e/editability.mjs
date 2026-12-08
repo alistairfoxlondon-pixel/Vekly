@@ -88,9 +88,9 @@ out.libShuffled = qa('.lib-tile').slice(0, 2).map((n) => n.getAttribute('aria-la
 
 // 1c. Frames are one click away in Elements and arrive as border pieces only.
 const beforeFrames = mine().length;
-out.frameTiles = qa('.frame-tile').length;
-if (qa('.frame-tile').length) {
-  click(qa('.frame-tile')[0]);
+out.frameTiles = qa('.frame-tile:not(.corner-tile)').length;
+if (qa('.frame-tile:not(.corner-tile)').length) {
+  click(qa('.frame-tile:not(.corner-tile)')[0]);
   await wait(700);
   const afterFrames = mine();
   out.frameInserted = afterFrames.length - beforeFrames;
@@ -101,6 +101,23 @@ if (qa('.frame-tile').length) {
     return b.width > 700 && b.height > 900 && !o.stroke;
   });
   out.frameHasRules = added.some((o) => String(o.name || '').includes('rule'));
+}
+
+// 1d. Corners land at the top left corner of the page as separate pieces.
+const beforeCorners = mine().length;
+out.cornerTiles = qa('.corner-tile').length;
+if (qa('.corner-tile').length) {
+  click(qa('.corner-tile')[0]);
+  await wait(700);
+  const afterCorners = mine();
+  out.cornerInserted = afterCorners.length - beforeCorners;
+  const added = afterCorners.slice(beforeCorners);
+  const box = added.reduce((acc, o) => {
+    const b = o.getBoundingRect();
+    return { left: Math.min(acc.left, b.left), top: Math.min(acc.top, b.top) };
+  }, { left: Infinity, top: Infinity });
+  out.cornerAnchored = box.left < 60 && box.top < 60;
+  out.cornerNamed = added.every((o) => String(o.name || '').includes('Corner'));
 }
 
 // 2. A frame rule can be recoloured without touching its neighbours.

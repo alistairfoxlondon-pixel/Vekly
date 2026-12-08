@@ -395,6 +395,7 @@ h4.panel-sub { margin: 6px 0 0; font-size: 10.5px; text-transform: uppercase; le
 .frame-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 4px; }
 .frame-tile { aspect-ratio: 3 / 4; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--paper); padding: 4px; overflow: hidden; display: block; }
 .frame-tile span, .frame-tile svg { display: block; width: 100%; height: 100%; }
+.frame-tile.corner-tile { aspect-ratio: 1; }
 .frame-tile:hover { border-color: var(--brand); }
 .lib-nav { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; }
 .lib-nav span { flex: 1; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }

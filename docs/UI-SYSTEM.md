@@ -92,10 +92,12 @@ grouping never hides the pieces inside it. The properties panel edits the
 selection in place: fill, stroke, weight, opacity, corner radius, typography and
 arrangement.
 
-The Elements panel starts with an icon set, a row of eight page frames and the
-shape tools, then the browsable library. Frames drop in as border pieces only,
-without a backdrop, and the library can be paged or shuffled across millions of
-entries instead of resurfacing the first page.
+The Elements panel starts with an icon set, a row of eight page frames, a row of
+eight corner ornaments and the shape tools, then the browsable library. Frames
+drop in as border pieces only, without a backdrop; corners land at the top left
+of the page ready to be duplicated and rotated into the other three. The library
+can be paged or shuffled across millions of entries instead of resurfacing the
+first page.
 
 The export menu offers four quality presets (2K, 4K, 8K, 16K) and states the
 resulting pixel size for the current page. Raster formats render at that size;

@@ -871,6 +871,7 @@ export default function App() {
   }, [fontQuery, fontCat]);
   useEffect(() => { if (tab === 'text') ensureFontGroupLoaded(fontCat); }, [tab, fontCat]);
   const framePicks = useMemo(() => VECTOR_TEMPLATES.filter((t) => t.family === 'Frames').slice(0, 8), []);
+  const cornerPicks = useMemo(() => VECTOR_TEMPLATES.filter((t) => t.family === 'Corners').slice(0, 8), []);
   const stageObjects = useMemo(() => {
     void tick; const cv = c(); if (!cv) return [] as any[];
     return [...cv.getObjects()].reverse();
@@ -1426,6 +1427,21 @@ export default function App() {
                     onClick={() => void addSvgString(vectorSvg(t.id), designRef.current.w * 0.96, designRef.current.w / 2, designRef.current.h / 2, t.title, {
                       omitBackground: true, width: designRef.current.w * 0.96, maxHeight: designRef.current.h * 0.96,
                     }).then((obj) => { if (obj) { pushHistory(); showToast('Frame added'); } })}>
+                    <span dangerouslySetInnerHTML={{ __html: vectorSvg(t.id) }} />
+                  </button>
+                ))}
+              </div>
+              <h4 className="panel-sub">Corners</h4>
+              <div className="frame-row">
+                {cornerPicks.map((t) => (
+                  <button key={t.id} className="frame-tile corner-tile" title={t.title} aria-label={t.title}
+                    onClick={() => {
+                      const { w, h } = designRef.current;
+                      const size = Math.min(w, h) * 0.44;
+                      void addSvgString(vectorSvg(t.id), size, size * 0.52, size * 0.52, t.title, {
+                        omitBackground: true, width: size, maxHeight: size,
+                      }).then((obj) => { if (obj) { pushHistory(); showToast('Corner added'); } });
+                    }}>
                     <span dangerouslySetInnerHTML={{ __html: vectorSvg(t.id) }} />
                   </button>
                 ))}
