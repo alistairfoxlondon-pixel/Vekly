@@ -972,6 +972,11 @@ export default function App() {
     const vectors = VECTOR_TEMPLATES.filter((t) => (vectorFamily === 'All' || t.family === vectorFamily)
       && (!term || `${t.title} ${t.family}`.toLowerCase().includes(term)));
     const jumpTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const goFamily = (family: 'All' | VectorTemplate['family']) => {
+      setVectorFamily(family);
+      setVectorCount(18);
+      jumpTo('templates');
+    };
     const heroPicks = ['v-emblem-coffee-noir', 'v-pattern-deco-ivory', 'v-mono-orbit-clay', 'v-ribbon-rosette-forest']
       .map((id) => vectorById(id))
       .filter(Boolean) as VectorTemplate[];
@@ -1085,13 +1090,23 @@ export default function App() {
 
         <footer className="home-footer">
           <div className="home-footer-top">
-            <div className="home-footer-brand"><BrandLock size={26} /></div>
+            <div className="home-footer-brand">
+              <BrandLock size={26} />
+              <span className="home-footer-tag">Vectors, icons and type in one editor</span>
+            </div>
             <div className="home-footer-links">
               <div>
-                <b>Browse</b>
-                <a href="#templates" onClick={(e) => { e.preventDefault(); jumpTo('templates'); }}>Templates</a>
-                <a href="#icons" onClick={(e) => { e.preventDefault(); jumpTo('icons'); }}>Icons</a>
-                <a href="#type" onClick={(e) => { e.preventDefault(); jumpTo('type'); }}>Type</a>
+                <b>Vectors</b>
+                <button onClick={() => goFamily('Emblems')}>Emblems</button>
+                <button onClick={() => goFamily('Patterns')}>Patterns</button>
+                <button onClick={() => goFamily('Ornaments')}>Ornaments</button>
+                <button onClick={() => goFamily('Alphabet')}>Letters</button>
+              </div>
+              <div>
+                <b>Library</b>
+                <button onClick={() => goFamily('All')}>All vectors<span className="footer-count">{VECTOR_TEMPLATES.length}</span></button>
+                <a href="#icons" onClick={(e) => { e.preventDefault(); jumpTo('icons'); }}>Icons<span className="footer-count">{ICONS.length}</span></a>
+                <a href="#type" onClick={(e) => { e.preventDefault(); jumpTo('type'); }}>Fonts<span className="footer-count">{FONTS.length}</span></a>
               </div>
               <div>
                 <b>Create</b>
