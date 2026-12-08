@@ -10,6 +10,8 @@ import {
   Canvas, Rect, Circle, Line, Textbox, Text, Group, util as fabricUtil, loadSVGFromString,
 } from 'fabric';
 import { assetSvg, ensureFontLoaded, motifSvg, type TemplateSpec } from './catalog';
+import { buildVectorObjects } from './vector/build';
+import { frameForArchetype, pageFrameSvg } from './vector/pageFrame';
 import { arcsToCubic } from './svgArc';
 import { HOLIDAY_ELEMENTS } from './holiday';
 import type { Measurer, Scene, SceneNode } from './design/compose';
@@ -69,18 +71,22 @@ async function svgToGroup(svg: string, size: number, cx: number, cy: number, opa
   }
 }
 
-const MOTIF_CACHE = new Map<string, Promise<Group | null>>();
-
-function motifGroup(node: Extract<SceneNode, { t: 'motif' }>): Promise<Group | null> {
+/** Motif artwork, exploded into individual editable objects. */
+function motifObjects(node: Extract<SceneNode, { t: 'motif' }>): any[] {
   const curated = HOLIDAY_ELEMENTS.find((item) => item.id === node.motifId);
-  const key = `${node.motifId}|${node.a}|${node.b}|${node.mode}`;
-  let base = MOTIF_CACHE.get(key);
-  if (!base) {
-    base = svgToGroup(curated ? curated.svg : motifSvg(node.motifId, node.a, node.b, node.mode), 0, 0, 0, 1);
-    MOTIF_CACHE.set(key, base);
-    if (MOTIF_CACHE.size > 400) MOTIF_CACHE.delete(MOTIF_CACHE.keys().next().value!);
+  const svg = curated ? curated.svg : motifSvg(node.motifId, node.a, node.b, node.mode);
+  try {
+    return buildVectorObjects(svg, {
+      x: node.cx,
+      y: node.cy,
+      width: node.size,
+      maxHeight: node.size,
+      prefix: 'Illustration',
+      opacity: node.opacity ?? 1,
+    }).objects;
+  } catch {
+    return [];
   }
-  return base;
 }
 
 /** Materialise a planned scene onto a Fabric canvas. */
@@ -94,27 +100,34 @@ export async function renderScene(cv: Canvas, scene: Scene): Promise<void> {
   });
   tag(bg, 'Background', 'background'); cv.add(bg);
 
+  // The border is built from separate rules, corner blocks and accent marks so
+  // each piece can be recoloured, moved or deleted on its own.
+  const frameStyle = frameForArchetype(scene.archetype);
+  if (frameStyle !== 'none') {
+    const svg = pageFrameSvg(scene.width, scene.height, {
+      ink: scene.palette.ink, accent: scene.palette.accent, bg: scene.palette.bg,
+    }, frameStyle);
+    buildVectorObjects(svg, { x: scene.width / 2, y: scene.height / 2, prefix: 'Frame' })
+      .objects.forEach((object) => cv.add(object));
+  }
+
   // Resolve every illustration before the layout pass: motif loading is async,
   // and appending them afterwards would paint illustrations on top of copy and
   // panels that are meant to sit above them.
-  const motifInstances = new Map<number, Group>();
-  await Promise.all(scene.nodes.map(async (node, index) => {
+  const motifInstances = new Map<number, any[]>();
+  scene.nodes.forEach((node, index) => {
     if (node.t !== 'motif') return;
-    const base = await motifGroup(node);
-    if (!base) return;
-    let instance: Group | null = base;
-    try { instance = (await base.clone()) as unknown as Group; } catch { instance = base; }
-    if (!instance) return;
-    instance.set({
-      left: node.cx, top: node.cy, originX: 'center', originY: 'center',
-      opacity: Math.max(0, Math.min(1, node.opacity ?? 1)),
-    });
-    instance.scaleToWidth(node.size);
-    if (instance.getScaledHeight() > node.size) instance.scaleToHeight(node.size);
-    tag(instance, 'Illustration', 'element');
-    motifInstances.set(index, instance);
-  }));
+    const objects = motifObjects(node);
+    if (!objects.length) return;
+    motifInstances.set(index, objects);
+  });
 
+  const shapeCounts = new Map<string, number>();
+  const numbered = (base: string) => {
+    const next = (shapeCounts.get(base) || 0) + 1;
+    shapeCounts.set(base, next);
+    return next > 1 ? `${base} ${next}` : base;
+  };
   scene.nodes.forEach((node, index) => {
     if (node.t === 'rect') {
       const rect = new Rect({
@@ -122,21 +135,23 @@ export async function renderScene(cv: Canvas, scene: Scene): Promise<void> {
         fill: node.fill, opacity: node.opacity ?? 1, angle: node.angle ?? 0,
         stroke: node.stroke, strokeWidth: node.strokeWidth ?? 0,
       });
-      tag(rect, 'Shape', 'shape');
+      const thin = Math.min(node.w, node.h) <= Math.max(3, scene.width * 0.012);
+      const full = node.w >= scene.width * 0.9 && node.h >= scene.height * 0.9;
+      tag(rect, numbered(full ? 'Page panel' : thin ? 'Rule' : 'Panel'), 'shape');
       cv.add(rect);
     } else if (node.t === 'circle') {
       const circle = new Circle({
         left: node.cx - node.r, top: node.cy - node.r, radius: node.r,
         fill: node.fill, opacity: node.opacity ?? 1, stroke: node.stroke, strokeWidth: node.strokeWidth ?? 0,
       });
-      tag(circle, 'Shape', 'shape');
+      tag(circle, numbered('Disc'), 'shape');
       cv.add(circle);
     } else if (node.t === 'line') {
       const line = new Line([node.x1, node.y1, node.x2, node.y2], {
-        stroke: node.stroke, strokeWidth: node.strokeWidth, opacity: node.opacity ?? 1,
+        stroke: node.stroke, strokeWidth: node.strokeWidth, opacity: node.opacity ?? 1, fill: '',
         strokeLineCap: 'round', strokeDashArray: node.dash,
       });
-      tag(line, 'Rule', 'shape');
+      tag(line, numbered('Rule'), 'shape');
       cv.add(line);
     } else if (node.t === 'text') {
       const text = new Textbox(node.text, {
@@ -148,8 +163,7 @@ export async function renderScene(cv: Canvas, scene: Scene): Promise<void> {
       tag(text, node.text.slice(0, 30) || 'Text', 'textbox');
       cv.add(text);
     } else {
-      const instance = motifInstances.get(index);
-      if (instance) cv.add(instance);
+      motifInstances.get(index)?.forEach((object) => cv.add(object));
     }
   });
   cv.discardActiveObject();

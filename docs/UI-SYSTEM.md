@@ -83,6 +83,20 @@ The second pack fills in studio controls, document actions and shopkeeping.
 | ≤380px | two column vector grid |
 | landscape phones | reduced hero, no collage |
 
+## Editing surfaces
+
+Objects, not pictures. The layers panel lists every shape on the page with a
+readable name, supports shift-click multi-select, Group and Ungroup, and shows a
+group's children indented beneath it. Grouped objects stay enterable, so a
+grouping never hides the pieces inside it. The properties panel edits the
+selection in place: fill, stroke, weight, opacity, corner radius, typography and
+arrangement.
+
+The export menu offers four quality presets (2K, 4K, 8K, 16K) and states the
+resulting pixel size for the current page. Raster formats render at that size;
+SVG, PDF, AI and EPS scale their page box and keep every object separate. The
+menu carries no technical footnotes.
+
 ## Copy rules
 
 The interface avoids paragraphs: labels, counts and one headline carry the page. No dashes
@@ -91,4 +105,6 @@ of any kind are used in interface text, including template titles and export lab
 ## Verification
 
 `npx tsc --noEmit`, `npm run build`, `npm run test:library`, `node scripts/.tmp/e2e3.mjs`,
-`node scripts/.tmp/e2e4.mjs`.
+`node scripts/.tmp/e2e4.mjs`, `npm run test:edit`. The last one applies a
+template, proves the object count and naming, recolours one frame rule, groups
+and ungroups from the layers panel, and reads the export quality buttons.

@@ -1,8 +1,9 @@
 /**
  * Browsable, deterministic element library.
  *
- * Every entry is generated from an index — nothing is stored — so the library
- * can hold six figures of distinct vectors without a single byte of payload.
+ * Every entry is generated from an index, so nothing is stored: the library
+ * addresses millions of distinct parametrically drawn vectors while shipping no
+ * artwork payload and never fetching a texture.
  * The index space is split into contiguous blocks per family: block `f` starts
  * at `f * PER_FAMILY`, and the seed inside a block drives the parametric
  * generator in `catalog.ts`. Browsing a family therefore never repeats a shape
@@ -10,8 +11,8 @@
  */
 import { GENERATED_FAMILIES, getFamilyElement } from './catalog';
 
-/** Seeds per family block. 57 families × 2,304 = 131,328 elements. */
-export const PER_FAMILY = 2304;
+/** Seeds per family block. 57 families × 36,864 = 2,101,248 elements. */
+export const PER_FAMILY = 36864;
 export const ELEMENT_LIBRARY_SIZE = GENERATED_FAMILIES.length * PER_FAMILY;
 
 export interface LibraryFamily {
@@ -65,7 +66,7 @@ export function elementAt(index: number): LibraryElement {
   const seed = i % PER_FAMILY;
   return {
     id: `lib-${fam.id}-${seed}`,
-    label: `${fam.label} ${String(seed + 1).padStart(4, '0')}`,
+    label: `${fam.label} ${String(seed + 1).padStart(5, '0')}`,
     svg: svgFor(fam.name, seed),
     family: fam.name,
     familyLabel: fam.label,
@@ -109,7 +110,7 @@ export function searchLibrary(query: string, limit = 240): LibraryHit[] {
       for (let s = 0; s < Math.min(PER_FAMILY, limit); s++) seeds.push(s);
     } else {
       for (let s = 0; s < PER_FAMILY && seeds.length < limit; s++) {
-        const num = String(s + 1).padStart(4, '0');
+        const num = String(s + 1).padStart(5, '0');
         if (numbers.every((n) => num.includes(n))) seeds.push(s);
       }
     }

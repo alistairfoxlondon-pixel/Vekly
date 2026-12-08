@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Canvas, Rect, Circle, Ellipse, Triangle, Line, Polygon, Path, Textbox, FabricImage, PencilBrush, Group,
-  loadSVGFromString, util as fabricUtil,
+  ActiveSelection, loadSVGFromString, util as fabricUtil,
 } from 'fabric';
 import {
   Plus, Undo2, Redo2, Download, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Upload, Type, Shapes,
@@ -9,7 +9,7 @@ import {
   Underline, PenTool, Maximize2, Save, Star, Square, Circle as CircleIcon, Triangle as TriangleIcon, Minus,
   ArrowUp, ArrowDown, Home, RefreshCw, FolderOpen, Eraser, MousePointer2, AlignLeft, AlignCenter, AlignRight,
   Ungroup, SlidersHorizontal, Pencil, LetterSpacing, LineHeight, PanelLeftClose, PanelLeftOpen, BringToFront,
-  SendToBack,
+  SendToBack, Boxes,
 } from 'lucide-react';
 import {
   CATEGORIES, FONTS, FONT_CATEGORIES, GOOGLE_FONTS, MOTIFS, PALETTES, SYSTEM_FONTS, TEMPLATE_KINDS,
@@ -29,11 +29,13 @@ import { exportAI, exportEPS, exportJSON, exportPDF, exportPSD, exportRaster, ex
 import { deleteProject, listProjects, saveProject, uid, type SavedProject } from './lib/projects';
 import { VECTOR_FAMILIES, VECTOR_TEMPLATES, vectorById, vectorSvg, type VectorTemplate } from './lib/vectorTemplates';
 import { ICON_GROUPS, ICONS } from './lib/iconSet';
+import { buildVectorObjects } from './lib/vector/build';
+import { buildEPS } from './lib/exporters';
 
 type Tab = 'templates' | 'elements' | 'text' | 'uploads' | 'brand' | 'ai' | 'layers' | 'projects';
 type Pending = { kind: 'template'; spec: TemplateSpec } | { kind: 'blank'; w: number; h: number; label: string } | { kind: 'project'; project: SavedProject };
 const ACCENT = '#7C3AED';
-/** Rendered tiles per panel visit — keeps the DOM light on a six-figure library. */
+/** Rendered tiles per panel visit: keeps the DOM light on a six-figure library. */
 const ELEMENT_RENDER_CAP = 216;
 const ELEMENT_SEARCH_CAP = 240;
 const PANEL_TEMPLATE_CAP = 72;
@@ -187,7 +189,7 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(true);
   const [fontQuery, setFontQuery] = useState('');
   const [pageBg, setPageBg] = useState('#FFFFFF');
-  const [rasterScale, setRasterScale] = useState(2);
+  const [exportQuality, setExportQuality] = useState<2 | 4 | 8 | 16>(4);
   const [showGrid, setShowGrid] = useState(false);
   const [drawMode, setDrawMode] = useState(false);
   const [drawColor, setDrawColor] = useState('#111827');
@@ -335,7 +337,33 @@ export default function App() {
   function tag(obj: any, name: string, vxType = '') { obj.set({ name, vxType }); return obj; }
   function finishAdd(obj: any) { const cv = c(); cv.add(obj); cv.setActiveObject(obj); cv.requestRenderAll(); bump(); return obj; }
 
+  /**
+   * Place an authored SVG on the canvas as independent objects.
+   *
+   * One path, rule or letter becomes one object with its own name, fill and
+   * stroke. Nothing is merged into a group, so every part of a frame or badge
+   * stays selectable, movable, resizable and recolourable, and the SVG and EPS
+   * writers emit one element per object.
+   */
   async function addSvgString(svg: string, size: number, x: number, y: number, name: string) {
+    const cv = c();
+    if (!cv) return null;
+    let built: any[] = [];
+    try {
+      built = buildVectorObjects(svg, { x, y, width: size || undefined, prefix: name }).objects;
+    } catch (error) {
+      console.warn('Vector build failed, falling back to SVG import', error);
+      built = [];
+    }
+    if (built.length) {
+      built.forEach((obj) => { tag(obj, obj.name || name, 'vector'); cv.add(obj); });
+      if (built.length === 1) cv.setActiveObject(built[0]);
+      else cv.setActiveObject(new ActiveSelection(built, { canvas: cv }));
+      cv.requestRenderAll();
+      bump();
+      scheduleHistory();
+      return built[0];
+    }
     const parsed: any = await loadSVGFromString(svg);
     const objects = parsed?.objects || parsed;
     if (!objects?.length) return null;
@@ -492,7 +520,11 @@ export default function App() {
     cv.on('object:removed', scheduleHistory);
     cv.on('path:created', (e: any) => { tag(e.path, 'Drawing', 'path'); scheduleHistory(); bump(); });
     cv.on('text:changed', scheduleHistory);
-    if (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') (window as any).__veklyCanvas = cv;
+    if (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') {
+      (window as any).__veklyCanvas = cv;
+      // Local test hook: the same EPS writer the Export menu calls.
+      (window as any).__veklyEps = (scale = 1) => buildEPS(cv as unknown as Parameters<typeof buildEPS>[0], scale);
+    }
     window.setTimeout(() => { void applyPending(); }, 60);
   }
   useEffect(() => {
@@ -576,8 +608,13 @@ export default function App() {
   }
 
   /* ---------------- selection actions ---------------- */
+  /** Apply a property to the selection, and to every child of a multi-selection. */
   function mutate(props: Record<string, any>) {
-    const o = active(); if (!o) return; o.set(props); o.setCoords(); c().requestRenderAll(); scheduleHistory(); bump();
+    const cv = c(); const o = active() as any; if (!cv || !o) return;
+    const targets = o.type === 'activeselection' ? o.getObjects() : [o];
+    targets.forEach((item: any) => item.set(props));
+    o.set(props); o.setCoords();
+    cv.requestRenderAll(); scheduleHistory(); bump();
   }
   function editActiveText() {
     const o = active(); if (!o) return;
@@ -600,6 +637,28 @@ export default function App() {
     c().discardActiveObject(); c().requestRenderAll(); scheduleHistory(); bump();
     showToast('Ungrouped');
   }
+  /** Group a multi-selection. Groups stay enterable so parts remain reachable. */
+  function groupActive() {
+    const cv = c(); const act = cv?.getActiveObject() as any;
+    if (!cv || !act || act.type !== 'activeselection') { showToast('Select two or more objects first'); return; }
+    const items: any[] = act.getObjects().slice();
+    cv.discardActiveObject();
+    items.forEach((item) => cv.remove(item));
+    const group = new Group(items, { interactive: true, subTargetCheck: true });
+    tag(group, 'Group', 'group');
+    cv.add(group);
+    cv.setActiveObject(group);
+    cv.requestRenderAll(); scheduleHistory(); bump();
+    showToast('Grouped');
+  }
+  /** Select several objects at once; used by shift-click in the layers list. */
+  function selectMany(objects: any[]) {
+    const cv = c(); if (!cv) return;
+    if (!objects.length) { cv.discardActiveObject(); cv.requestRenderAll(); bump(); return; }
+    if (objects.length === 1) cv.setActiveObject(objects[0]);
+    else cv.setActiveObject(new ActiveSelection(objects, { canvas: cv }));
+    cv.requestRenderAll(); bump();
+  }
   function reorderActive(dir: 1 | -1 | 2 | -2) {
     const o = active(); if (!o) return;
     if (dir === 2) c().bringObjectToFront(o); else if (dir === -2) c().sendObjectToBack(o);
@@ -614,7 +673,13 @@ export default function App() {
       c().add(cloned); c().setActiveObject(cloned); c().requestRenderAll(); scheduleHistory(); bump();
     } catch { showToast('Could not duplicate'); }
   }
-  function deleteActive() { const o = active(); if (!o) return; c().remove(o); c().discardActiveContext(); c().requestRenderAll(); scheduleHistory(); bump(); }
+  function deleteActive() {
+    const cv = c(); const o = active() as any; if (!cv || !o) return;
+    const targets = o.type === 'activeselection' ? o.getObjects() : [o];
+    cv.discardActiveObject();
+    targets.forEach((item: any) => cv.remove(item));
+    cv.requestRenderAll(); scheduleHistory(); bump();
+  }
   function alignPage(mode: string) {
     const o = active(); if (!o) return; const { w, h } = designRef.current;
     const r = o.getBoundingRect();
@@ -649,6 +714,7 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); void duplicateActive(); }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !inField) void copyActive();
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && !inField) void pasteClipboard();
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g' && !inField) { e.preventDefault(); if (e.shiftKey) ungroupActive(); else groupActive(); }
       if (e.key === 'Escape') toggleDraw(false);
     };
     window.addEventListener('keydown', onKey);
@@ -722,16 +788,22 @@ export default function App() {
   }
 
   /* ---------------- export ---------------- */
+  /** 2K/4K/8K/16K on the long edge, applied to rasters and vector page size alike. */
+  function qualityScale() {
+    const { w, h } = designRef.current;
+    return Math.max(1, Math.min(16, (exportQuality * 1024) / Math.max(w, h)));
+  }
   async function doExport(kind: string) {
     const cv = c(); if (!cv) return;
     setExportOpen(false);
+    const scale = qualityScale();
     try {
-      if (kind === 'png') exportRaster(cv, title, 'png', rasterScale);
-      else if (kind === 'jpg') exportRaster(cv, title, 'jpeg', rasterScale);
-      else if (kind === 'svg') exportSVG(cv, title);
-      else if (kind === 'pdf') await exportPDF(cv, title);
-      else if (kind === 'ai') await exportAI(cv, title);
-      else if (kind === 'eps') exportEPS(cv, title);
+      if (kind === 'png') exportRaster(cv, title, 'png', scale);
+      else if (kind === 'jpg') exportRaster(cv, title, 'jpeg', scale);
+      else if (kind === 'svg') exportSVG(cv, title, scale);
+      else if (kind === 'pdf') await exportPDF(cv, title, scale);
+      else if (kind === 'ai') await exportAI(cv, title, scale);
+      else if (kind === 'eps') exportEPS(cv, title, scale);
       else if (kind === 'psd') await exportPSD(cv, title);
       else if (kind === 'json') exportJSON(cv, title);
       showToast(`Exported ${kind.toUpperCase()}`);
@@ -803,6 +875,41 @@ export default function App() {
     a.download = `${t.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.svg`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  /** Rasterise nothing: build the artwork on an offscreen canvas and write EPS. */
+  async function svgToEpsString(svg: string): Promise<string> {
+    const temp = new Canvas(document.createElement('canvas'), { width: 1000, height: 1000, enableRetinaScaling: false, selection: false });
+    try {
+      buildVectorObjects(svg, { x: 500, y: 500, width: 920 }).objects.forEach((object) => temp.add(object));
+      temp.backgroundColor = '#ffffff';
+      return buildEPS(temp as unknown as Parameters<typeof buildEPS>[0]);
+    } finally {
+      void temp.dispose();
+    }
+  }
+  function downloadString(name: string, text: string, type: string) {
+    if (typeof URL.createObjectURL !== 'function') return;
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  async function downloadVectorEps(t: VectorTemplate) {
+    try {
+      const ps = await svgToEpsString(vectorSvg(t.id));
+      downloadString(`${t.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.eps`, ps, 'application/postscript');
+      showToast('EPS downloaded');
+    } catch (error) {
+      console.error('EPS export failed', error);
+      showToast('EPS export failed. SVG is available.');
+    }
+  }
+  /** Per-asset download: the raw SVG or the same objects written as EPS. */
+  async function downloadElementFile(label: string, svg: string, format: 'svg' | 'eps') {
+    const base = label.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'element';
+    if (format === 'svg') { downloadString(`${base}.svg`, svg, 'image/svg+xml;charset=utf-8'); return; }
+    try { downloadString(`${base}.eps`, await svgToEpsString(svg), 'application/postscript'); showToast('EPS downloaded'); }
+    catch (error) { console.error('EPS export failed', error); showToast('EPS export failed. SVG is available.'); }
   }
   async function copyVector(t: VectorTemplate) {
     try {
@@ -985,6 +1092,7 @@ export default function App() {
           <button className="icon-btn" aria-label="Next design" onClick={() => stepVector(1)}><ChevronRight size={18} /></button>
           <button className="icon-btn" aria-label="Copy SVG" onClick={() => void copyVector(previewVector)}><Copy size={17} /></button>
           <button className="btn ghost" onClick={() => downloadVector(previewVector)}>SVG</button>
+          <button className="btn ghost" onClick={() => void downloadElementFile(previewVector.title, vectorSvg(previewVector.id), 'eps')}>EPS</button>
           <button className="btn ghost" onClick={() => setPreviewVector(null)}>Close</button>
           <button className="btn primary" onClick={() => applyVector(previewVector)}>Use</button>
         </div>
@@ -999,7 +1107,10 @@ export default function App() {
         <label>Zoom <input aria-label="Preview zoom" type="range" min={50} max={200} value={elementPreviewZoom * 100} onChange={(e) => setElementPreviewZoom(+e.target.value / 100)} /></label>
       </div>
       <div className={`element-preview-stage ${elementPreviewBg}`}><div style={{ transform: `scale(${elementPreviewZoom})` }} dangerouslySetInnerHTML={{ __html: elementPreview.svg }} /></div>
-      <div className="preview-actions"><button className="btn ghost" onClick={() => setElementPreview(null)}>Close</button><button className="btn primary" onClick={() => {
+      <div className="preview-actions">
+        <button className="btn ghost" onClick={() => void downloadElementFile(elementPreview.label, elementPreview.svg, 'svg')}>SVG</button>
+        <button className="btn ghost" onClick={() => void downloadElementFile(elementPreview.label, elementPreview.svg, 'eps')}>EPS</button>
+        <button className="btn ghost" onClick={() => setElementPreview(null)}>Close</button><button className="btn primary" onClick={() => {
           const selected = elementPreview; setElementPreview(null);
           if (view === 'home') { pendingElementRef.current = { svg: selected.svg, label: selected.label }; openBlank(1080, 1080, selected.label); return; }
           void addSvgString(selected.svg, Math.min(designRef.current.w, designRef.current.h) * 0.3, designRef.current.w / 2, designRef.current.h / 2, selected.label).then((obj) => { if (obj) pushHistory(); });
@@ -1209,13 +1320,20 @@ export default function App() {
           <button className="btn primary" onClick={() => setExportOpen((o) => !o)}><Download size={15} /> <span>Export</span> <ChevronDown size={14} /></button>
           {exportOpen && (
             <div className="export-menu">
-              <div className="export-scale">Size
-                <select value={rasterScale} onChange={(e) => setRasterScale(+e.target.value)}><option value={1}>1×</option><option value={2}>2×</option><option value={3}>3×</option></select>
+              <div className="export-quality" role="group" aria-label="Output quality">
+                <span>Quality</span>
+                <div>
+                  {([2, 4, 8, 16] as const).map((k) => (
+                    <button key={k} className={exportQuality === k ? 'on' : ''} aria-pressed={exportQuality === k} onClick={() => setExportQuality(k)}>{k}K</button>
+                  ))}
+                </div>
               </div>
+              <p className="export-size">
+                {Math.round(designRef.current.w * qualityScale())} × {Math.round(designRef.current.h * qualityScale())} px
+              </p>
               {([['png', 'PNG'], ['jpg', 'JPG'], ['svg', 'SVG'], ['pdf', 'PDF'], ['ai', 'AI PDF'], ['eps', 'EPS'], ['psd', 'PSD'], ['json', 'Project file']] as const).map(([k, label]) => (
                 <button key={k} onClick={() => void doExport(k)}>{label}</button>
               ))}
-              <p className="export-note">AI opens in Illustrator. EPS skips unsupported objects.</p>
             </div>
           )}
         </div>
@@ -1429,12 +1547,29 @@ export default function App() {
           )}
           {tab === 'layers' && (
             <div className="panel-body">
-              <h3>Layers</h3>
+              <div className="panel-head">
+                <h3>Layers</h3>
+                <span className="count-chip">{stageObjects.length}</span>
+              </div>
+              <div className="layer-actions">
+                <button className="btn ghost sm" onClick={groupActive}><Boxes size={13} /> Group</button>
+                <button className="btn ghost sm" onClick={ungroupActive}><Ungroup size={13} /> Ungroup</button>
+              </div>
+              <p className="hint">Shift-click rows to select several objects.</p>
               <div className="layers-list">
                 {stageObjects.map((o: any, i: number) => (
-                  <div key={o.__uid || i} className={`layer-row ${(act && act === o) ? 'on' : ''}`}>
-                    <button className="layer-name" onClick={() => { c().setActiveObject(o); bump(); }}>
-                      {o.type === 'textbox' || o.type === 'text' ? <Type size={14} /> : o.type === 'image' ? <ImageIcon size={14} /> : <Shapes size={14} />}
+                  <div key={o.__uid || i}>
+                  <div className={`layer-row ${(act && act === o) ? 'on' : ''}`}>
+                    <button className="layer-name" title={o.name || o.type} onClick={(event) => {
+                      const cv = c(); if (!cv) return;
+                      if (event.shiftKey) {
+                        const current = cv.getActiveObject() as any;
+                        const list = current?.type === 'activeselection' ? current.getObjects().slice() : current ? [current] : [];
+                        const next = list.includes(o) ? list.filter((item: any) => item !== o) : [...list, o];
+                        selectMany(next);
+                      } else { cv.setActiveObject(o); cv.requestRenderAll(); bump(); }
+                    }}>
+                      {o.type === 'textbox' || o.type === 'text' ? <Type size={14} /> : o.type === 'image' ? <ImageIcon size={14} /> : o.type === 'group' ? <Boxes size={14} /> : <Shapes size={14} />}
                       <span>{o.name || o.type}</span>
                     </button>
                     <button className="icon-btn tiny" title="Bring forward" onClick={() => { c().bringObjectForward(o); c().requestRenderAll(); scheduleHistory(); bump(); }}><ArrowUp size={13} /></button>
@@ -1442,6 +1577,16 @@ export default function App() {
                     <button className="icon-btn tiny" title="Show/hide" onClick={() => { o.visible = o.visible === false; c().requestRenderAll(); scheduleHistory(); bump(); }}>{o.visible === false ? <EyeOff size={13} /> : <Eye size={13} />}</button>
                     <button className="icon-btn tiny" title="Lock/unlock" onClick={() => { const v = !o.lockMovementX; o.set({ lockMovementX: v, lockMovementY: v, lockScalingX: v, lockScalingY: v, lockRotation: v }); c().requestRenderAll(); scheduleHistory(); bump(); }}><Lock size={13} /></button>
                     <button className="icon-btn tiny" title="Delete" onClick={() => { c().remove(o); scheduleHistory(); bump(); }}><Trash2 size={13} /></button>
+                  </div>
+                  {o.type === 'group' && (
+                    <div className="layer-children">
+                      {(o._objects || []).map((child: any, ci: number) => (
+                        <button key={child.__uid || ci} className="layer-child" title={child.name || child.type} onClick={() => { const cv = c(); if (!cv) return; cv.setActiveObject(o as any); bump(); }}>
+                          <span>{child.name || child.type}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   </div>
                 ))}
                 {stageObjects.length === 0 && <p className="hint">No layers</p>}

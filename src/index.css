@@ -300,6 +300,13 @@ input[type="color"] { width: 34px; height: 30px; border: 1px solid var(--border)
 .export-scale { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px 10px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: 6px; }
 .export-scale select { width: 78px; padding: 5px 8px; }
 .export-note { margin: 8px 8px 6px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--faint); font-size: 11px; line-height: 1.5; }
+.export-quality { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 6px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.export-quality > span { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.export-quality > div { display: flex; gap: 4px; }
+.export-quality button { flex: 1; width: auto; text-align: center; padding: 7px 0; border: 1px solid var(--border); border-radius: var(--r-xs); font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--ink); }
+.export-quality button:hover { background: var(--surface); }
+.export-quality button.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.export-size { margin: 0; padding: 4px 10px 8px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .workbench { display: flex; flex: 1; min-height: 0; position: relative; }
 .rail { width: 78px; flex: none; background: var(--paper); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 10px 8px; gap: 2px; overflow: hidden; }
@@ -390,6 +397,11 @@ h4.panel-sub { margin: 6px 0 0; font-size: 10.5px; text-transform: uppercase; le
 .layer-row.on { border-color: var(--brand); background: var(--brand-soft); }
 .layer-name { flex: 1; display: flex; align-items: center; gap: 7px; background: none; border: 0; font-size: 12.5px; font-weight: 600; min-width: 0; padding: 5px; text-align: left; color: var(--ink); }
 .layer-name span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.layer-actions { display: flex; gap: 6px; margin: 8px 0 2px; }
+.layer-actions .btn { flex: 1; justify-content: center; }
+.layer-children { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 4px 22px; padding-left: 8px; border-left: 1px solid var(--border); }
+.layer-child { background: none; border: 0; text-align: left; font-size: 11.5px; color: var(--muted); padding: 3px 4px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.layer-child:hover { background: var(--brand-soft); color: var(--ink); }
 .project-list { display: flex; flex-direction: column; gap: 8px; }
 .project-row { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 8px; background: var(--paper); }
 .project-open { flex: 1; background: none; border: 0; text-align: left; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0; }

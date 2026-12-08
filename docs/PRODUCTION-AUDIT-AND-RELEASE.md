@@ -99,7 +99,7 @@ Added `src/lib/assetSearch.ts` for token-complete, relevance-ranked element sear
 ## Element library and typography scale
 
 - **Browsable element library.** `src/lib/elementLibrary.ts` exposes a deterministic
-  131,328-element library (57 generator families × 2,304 seeds each) on top of the
+  2,101,248-element library (57 generator families × 36,864 seeds each) on top of the
   97 authored motifs. Browsing is index-based, so no payload is shipped and the panel
   renders at most 216 tiles per visit; search walks family names and seed numbers only.
 - **Element tiles are artwork only.** Every element, mark and library tile renders as

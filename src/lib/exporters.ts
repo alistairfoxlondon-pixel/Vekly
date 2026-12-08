@@ -17,8 +17,14 @@ export function exportRaster(canvas: AnyCanvas, title: string, format: 'png' | '
   const a = document.createElement('a');
   a.href = url; a.download = `${slug(title)}.${format === 'jpeg' ? 'jpg' : 'png'}`; a.click();
 }
-export function exportSVG(canvas: AnyCanvas, title: string) {
-  const svg = canvas.toSVG();
+/** SVG at a print size, still one element per object and every layer live. */
+export function exportSVG(canvas: AnyCanvas, title: string, scale = 1) {
+  const w = canvas.width || 1080;
+  const h = canvas.height || 1080;
+  const opts: any = scale === 1 ? {} : {
+    width: Math.round(w * scale), height: Math.round(h * scale), viewBox: { x: 0, y: 0, width: w, height: h },
+  };
+  const svg = canvas.toSVG(opts);
   saveBlob(`${slug(title)}.svg`, new Blob([svg], { type: 'image/svg+xml' }));
   return svg;
 }
@@ -66,15 +72,19 @@ function sanitizeSvgForPdf(svgStr: string, w: number, h: number): string {
   return new XMLSerializer().serializeToString(doc.documentElement);
 }
 /** Vector PDF (via svg2pdf). Used for .pdf, and as the payload of PDF-compatible .ai files. */
-export async function buildVectorPdf(canvas: AnyCanvas): Promise<Blob> {
+export async function buildVectorPdf(canvas: AnyCanvas, scale = 1): Promise<Blob> {
   const { jsPDF } = await import('jspdf');
   const mod: any = await import('svg2pdf.js');
   const svg2pdf = mod.svg2pdf ?? mod.default;
   if (typeof svg2pdf !== 'function') throw new Error('svg2pdf module did not expose a converter function');
-  const w = canvas.width || 1080, h = canvas.height || 1080;
+  const baseW = canvas.width || 1080, baseH = canvas.height || 1080;
+  const w = Math.round(baseW * scale), h = Math.round(baseH * scale);
   const makeDoc = () => new jsPDF({ orientation: w >= h ? 'landscape' : 'portrait', unit: 'px', format: [w, h], hotfixes: ['px_scaling'] });
   const parseSvg = (s: string) => new DOMParser().parseFromString(s, 'image/svg+xml').documentElement as unknown as SVGSVGElement;
-  const svgStr = sanitizeSvgForPdf(canvas.toSVG(), w, h);
+  const source = scale === 1
+    ? canvas.toSVG()
+    : canvas.toSVG({ width: w, height: h, viewBox: { x: 0, y: 0, width: baseW, height: baseH } } as any);
+  const svgStr = sanitizeSvgForPdf(source, w, h);
   try {
     const doc: any = makeDoc();
     await svg2pdf(doc, parseSvg(svgStr), { x: 0, y: 0, width: w, height: h });
@@ -84,15 +94,15 @@ export async function buildVectorPdf(canvas: AnyCanvas): Promise<Blob> {
     throw new Error('Vector export failed. No objects were removed; try SVG or the project format.');
   }
 }
-export async function exportAI(canvas: AnyCanvas, title: string) {
+export async function exportAI(canvas: AnyCanvas, title: string, scale = 1) {
   // This is a PDF-compatible vector payload, not a native Illustrator document.
   // Never disguise a raster fallback as an editable vector .ai file.
-  const blob = await buildVectorPdf(canvas);
+  const blob = await buildVectorPdf(canvas, scale);
   if (blob.size < 8) throw new Error('AI export returned an empty file. Try SVG or project file.');
   saveBlob(`${slug(title)}.ai`, blob);
 }
-export async function exportPDF(canvas: AnyCanvas, title: string) {
-  const blob = await buildVectorPdf(canvas);
+export async function exportPDF(canvas: AnyCanvas, title: string, scale = 1) {
+  const blob = await buildVectorPdf(canvas, scale);
   if (blob.size < 8) throw new Error('Vector PDF export returned an empty file. Try SVG or project JSON.');
   saveBlob(`${slug(title)}.pdf`, blob);
 }
@@ -236,6 +246,75 @@ function epsFontName(family: string, bold: boolean, italic: boolean): string {
   if (italic) return base === 'Times' ? 'Times-Italic' : `${base}-Oblique`;
   return base === 'Times' ? 'Times-Roman' : base;
 }
+/**
+ * PostScript has no alpha channel, so semi-transparent paint is composited
+ * against the page background before the EPS writer runs. Colours become
+ * opaque, geometry is untouched, and every object still arrives as its own
+ * path.
+ */
+export function flattenAlphaForEps(svgText: string, background: string): string {
+  const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+  if (doc.querySelector('parsererror')) return svgText;
+  const bg = parseColor(background) ?? [1, 1, 1];
+  const blend = (c: [number, number, number], a: number): [number, number, number] => [
+    bg[0] + (c[0] - bg[0]) * a, bg[1] + (c[1] - bg[1]) * a, bg[2] + (c[2] - bg[2]) * a,
+  ];
+  const hex = (c: [number, number, number]) => `#${c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('')}`;
+  for (const el of [...doc.querySelectorAll('*')]) {
+    const styleText = el.getAttribute('style') || '';
+    const pairs = styleText.split(';').map((p) => p.split(':')).filter((p) => p.length >= 2);
+    const styles: Record<string, string> = {};
+    pairs.forEach(([k, v]) => { styles[k.trim()] = v.trim(); });
+    const numOf = (key: string) => {
+      const raw = el.getAttribute(key) ?? styles[key];
+      const value = raw === null || raw === undefined ? 1 : parseFloat(raw);
+      return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+    };
+    const alpha = numOf('opacity');
+    const fillAlpha = alpha * numOf('fill-opacity');
+    const strokeAlpha = alpha * numOf('stroke-opacity');
+    const fillPaint = styles.fill ?? el.getAttribute('fill');
+    const strokePaint = styles.stroke ?? el.getAttribute('stroke');
+    const colourAlpha = (paint: string | null): number => {
+      const match = (paint || '').match(/^rgba\(([^)]+)\)/i);
+      if (!match) return 1;
+      const parts = match[1].split(',').map((v) => parseFloat(v));
+      return parts.length > 3 && Number.isFinite(parts[3]) ? Math.min(1, Math.max(0, parts[3])) : 1;
+    };
+    if (alpha >= 1 && fillAlpha * colourAlpha(fillPaint) >= 1 && strokeAlpha * colourAlpha(strokePaint) >= 1) continue;
+    const opaquePaint = (paint: string | null): [number, number, number] | null => {
+      const direct = parseColor(paint);
+      if (direct) return direct;
+      const rgba = (paint || '').match(/^rgba?\(([^)]+)\)/i);
+      if (!rgba) return null;
+      const parts = rgba[1].split(',').map((v) => parseFloat(v));
+      if (parts.length < 3 || parts.slice(0, 3).some((v) => !Number.isFinite(v))) return null;
+      return parts.slice(0, 3).map((v) => Math.min(1, Math.max(0, v / 255))) as [number, number, number];
+    };
+    const repaint = (paint: string | null, a: number): string | null => {
+      if (!paint || paint === 'none') return paint;
+      const paintAlpha = colourAlpha(paint);
+      const combined = a * paintAlpha;
+      if (combined >= 1) return paint;
+      const colour = opaquePaint(paint);
+      return colour ? hex(blend(colour, combined)) : paint;
+    };
+    const fill = repaint(fillPaint, fillAlpha);
+    const stroke = repaint(strokePaint, strokeAlpha);
+    if (fill !== null) { styles.fill = fill; el.setAttribute('fill', fill); }
+    if (stroke !== null) { styles.stroke = stroke; el.setAttribute('stroke', stroke); }
+    delete styles.opacity;
+    delete styles['fill-opacity'];
+    delete styles['stroke-opacity'];
+    el.removeAttribute('opacity');
+    el.removeAttribute('fill-opacity');
+    el.removeAttribute('stroke-opacity');
+    const rebuilt = Object.entries(styles).map(([k, v]) => `${k}: ${v}`).join('; ');
+    if (rebuilt) el.setAttribute('style', rebuilt); else el.removeAttribute('style');
+  }
+  return new XMLSerializer().serializeToString(doc.documentElement);
+}
+
 export function inspectEPSCompatibility(svgText: string): string[] {
   const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
   if (doc.querySelector('parsererror')) return ['SVG markup is malformed'];
@@ -256,27 +335,27 @@ export function inspectEPSCompatibility(svgText: string): string[] {
     for (const paint of [styles.fill, styles.stroke, el.getAttribute('fill'), el.getAttribute('stroke')]) {
       if (paint && paint !== 'none' && !parseColor(paint)) issues.add(`unsupported paint color: ${paint}`);
     }
-    if (styles['stroke-dasharray'] || el.hasAttribute('stroke-dasharray')) issues.add('dashed strokes');
-    if ((styles['stroke-linecap'] || el.getAttribute('stroke-linecap')) && (styles['stroke-linecap'] || el.getAttribute('stroke-linecap')) !== 'butt') issues.add('unusual stroke caps');
-    if ((styles['stroke-linejoin'] || el.getAttribute('stroke-linejoin')) && (styles['stroke-linejoin'] || el.getAttribute('stroke-linejoin')) !== 'miter') issues.add('unusual stroke joins');
+    const dashValue = (styles['stroke-dasharray'] ?? el.getAttribute('stroke-dasharray') ?? '').trim().toLowerCase();
+    if (dashValue && dashValue !== 'none' && dashValue !== '0') issues.add('dashed strokes');
     if (el.tagName.toLowerCase() === 'text') {
       const anchor = styles['text-anchor'] || el.getAttribute('text-anchor');
-      if (anchor && anchor !== 'start') issues.add('centered or right-aligned live text');
       if ([...(el.textContent || '')].some((char) => (char.codePointAt(0) ?? 0) > 127)) issues.add('non-ASCII text that cannot be preserved by this PostScript writer');
     }
   }
   return [...issues];
 }
 
-export function buildEPS(canvas: AnyCanvas): string {
-  const w = Math.round(canvas.width || 1080), h = Math.round(canvas.height || 1080);
-  const svg = canvas.toSVG() as string;
+export function buildEPS(canvas: AnyCanvas, scale = 1): string {
+  const baseW = canvas.width || 1080, baseH = canvas.height || 1080;
+  const w = Math.round(baseW * scale), h = Math.round(baseH * scale);
+  const background = typeof (canvas as any).backgroundColor === 'string' ? (canvas as any).backgroundColor : '#ffffff';
+  const svg = flattenAlphaForEps(canvas.toSVG() as string, background);
   const issues = inspectEPSCompatibility(svg);
   if (issues.length) throw new Error(`EPS cannot faithfully represent ${issues.join(', ')}. Export SVG or PDF-compatible AI instead.`);
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
   let body = '';
   const avgScale = (m: Mat) => (Math.hypot(m[0], m[1]) + Math.hypot(m[2], m[3])) / 2;
-  const ptFor = (m: Mat) => (x: number, y: number): [number, number] => { const [X, Y] = mApply(m, x, y); return [X, h - Y]; };
+  const ptFor = (m: Mat) => (x: number, y: number): [number, number] => { const [X, Y] = mApply(m, x, y); return [X, baseH - Y]; };
   const firstNum = (v: string | null) => { const n = parseFloat(v || ''); return Number.isFinite(n) ? n : 0; };
   const dimVal = (v: string | null, fallback: number) => {
     if (!v) return fallback;
@@ -292,8 +371,16 @@ export function buildEPS(canvas: AnyCanvas): string {
     let out = '';
     if (fill) out += `${ops}${f3(fill[0])} ${f3(fill[1])} ${f3(fill[2])} setrgbcolor fill\n`;
     if (stroke) {
-      const sw = (parseFloat(st['stroke-width'] || '1') || 1) * avgScale(m);
-      out += `${ops}${f3(stroke[0])} ${f3(stroke[1])} ${f3(stroke[2])} setrgbcolor ${f3(Math.max(0.05, sw))} setlinewidth stroke\n`;
+      const scale = avgScale(m);
+      const sw = (parseFloat(st['stroke-width'] || '1') || 1) * scale;
+      const cap = (st['stroke-linecap'] || 'butt').trim();
+      const join = (st['stroke-linejoin'] || 'miter').trim();
+      const capCode = cap === 'round' ? 1 : cap === 'square' ? 2 : 0;
+      const joinCode = join === 'round' ? 1 : join === 'bevel' ? 2 : 0;
+      const dash = (st['stroke-dasharray'] || '').match(/-?\d*\.?\d+/g)?.map((v) => Number(v) * scale).filter((v) => Number.isFinite(v) && v >= 0) ?? [];
+      const dashOp = dash.length ? `[${dash.map((v) => f3(v)).join(' ')}] 0 setdash ` : '';
+      out += `${capCode} setlinecap ${joinCode} setlinejoin ${dashOp}${ops}${f3(stroke[0])} ${f3(stroke[1])} ${f3(stroke[2])} setrgbcolor ${f3(Math.max(0.05, sw))} setlinewidth stroke\n`;
+      if (dash.length) out += '[] 0 setdash\n';
     }
     return out;
   }
@@ -309,7 +396,13 @@ export function buildEPS(canvas: AnyCanvas): string {
     const col = parseColor(st['fill']) ?? [0, 0, 0];
     const rot = Math.atan2(m[1], m[0]);
     const cs = Math.cos(rot).toFixed(4), sn = Math.sin(rot).toFixed(4), nsn = (-Math.sin(rot)).toFixed(4);
-    body += `q ${cs} ${nsn} ${sn} ${cs} ${f3(X)} ${f3(Ye)} cm BT /${font} findfont ${f3(size)} scalefont setfont ${f3(col[0])} ${f3(col[1])} ${f3(col[2])} setrgbcolor 0 0 moveto (${escapePs(text)}) show ET Q\n`;
+    const anchor = (st['text-anchor'] || 'start').trim();
+    const shifted = anchor === 'middle' || anchor === 'end';
+    const offset = shifted ? `${anchor === 'middle' ? '2 div ' : ''}neg 0 rmoveto` : '0 0 rmoveto';
+    const draw = shifted
+      ? `(${escapePs(text)}) stringwidth pop ${offset} (${escapePs(text)}) show`
+      : '0 0 moveto ' + `(${escapePs(text)}) show`;
+    body += `q ${cs} ${nsn} ${sn} ${cs} ${f3(X)} ${f3(Ye)} cm BT /${font} findfont ${f3(size)} scalefont setfont ${f3(col[0])} ${f3(col[1])} ${f3(col[2])} setrgbcolor ${draw} ET Q\n`;
   }
   function walk(node: Node, mat: Mat, inherited: Record<string, string>) {
     if (node.nodeType !== 1) return;
@@ -365,10 +458,12 @@ export function buildEPS(canvas: AnyCanvas): string {
     el.childNodes.forEach((ch) => walk(ch, m, st));
   }
   walk(doc.documentElement, mId(), {});
-  return `%!PS-Adobe-3.0 EPSF-3.0\n%%Creator: Vekly\n%%BoundingBox: 0 0 ${w} ${h}\n%%Pages: 1\n%%EndComments\n${body}showpage\n%%EOF\n`;
+  const prolog = `%!PS-Adobe-3.0 EPSF-3.0\n%%Creator: Vekly\n%%BoundingBox: 0 0 ${w} ${h}\n%%Pages: 1\n%%EndComments\n`;
+  const wrap = scale === 1 ? `${body}` : `gsave\n${scale} ${scale} scale\n${body}grestore\n`;
+  return `${prolog}${wrap}showpage\n%%EOF\n`;
 }
-export function exportEPS(canvas: AnyCanvas, title: string) {
-  saveBlob(`${slug(title)}.eps`, new Blob([buildEPS(canvas)], { type: 'application/postscript' }));
+export function exportEPS(canvas: AnyCanvas, title: string, scale = 1) {
+  saveBlob(`${slug(title)}.eps`, new Blob([buildEPS(canvas, scale)], { type: 'application/postscript' }));
 }
 
 /* ---------------- PSD (layered, Photoshop editable via ag-psd) ---------------- */

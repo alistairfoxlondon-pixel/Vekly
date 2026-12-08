@@ -8,6 +8,7 @@
 import type { Scene, SceneNode } from './compose';
 import { motifSvg } from '../catalog';
 import { HOLIDAY_ELEMENTS } from '../holiday';
+import { frameForArchetype, pageFrameSvg } from '../vector/pageFrame';
 
 const escapeXml = (value: string) => value
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -55,6 +56,10 @@ export function wrapLines(text: string, maxWidth: number, fontSize: number, char
 export function sceneToSvg(scene: Scene): string {
   const parts: string[] = [];
   parts.push(`<rect x="0" y="0" width="${scene.width}" height="${scene.height}" fill="${scene.background}"/>`);
+  const frame = pageFrameSvg(scene.width, scene.height, {
+    ink: scene.palette.ink, accent: scene.palette.accent, bg: scene.palette.bg,
+  }, frameForArchetype(scene.archetype));
+  if (frame) parts.push(frame.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, ''));
   for (const node of scene.nodes) {
     if (node.t === 'rect') {
       const rx = node.rx ? ` rx="${node.rx}"` : '';

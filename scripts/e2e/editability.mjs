@@ -1,0 +1,180 @@
+/**
+ * Editability regression harness.
+ *
+ * Proves that a placed template is a stack of independent objects: the frame
+ * rules, corner blocks and illustration parts each land as their own node, can
+ * be selected from the layers panel, recoloured on their own, and survive into
+ * the SVG and EPS writers as separate elements.
+ */
+import { JSDOM, VirtualConsole } from 'jsdom';
+const errors = [];
+const vc = new VirtualConsole();
+vc.on('jsdomError', (e) => errors.push('jsdomError: ' + e.message));
+vc.on('error', (...a) => errors.push('console.error: ' + a.join(' ')));
+const dom = new JSDOM('<!doctype html><html><head></head><body><div id="root"></div></body></html>', { pretendToBeVisual: true, url: 'http://localhost/', virtualConsole: vc });
+const { window } = dom;
+function makeCtx(){return{font:'10px sans-serif',measureText:(t)=>({width:String(t).length*8,actualBoundingBoxAscent:8,actualBoundingBoxDescent:2}),fillText(){},strokeText(){},save(){},restore(){},translate(){},rotate(){},scale(){},transform(){},setTransform(){},resetTransform(){},beginPath(){},closePath(){},moveTo(){},lineTo(){},arc(){},arcTo(){},rect(){},roundRect(){},bezierCurveTo(){},quadraticCurveTo(){},ellipse(){},fill(){},stroke(){},clip(){},clearRect(){},fillRect(){},strokeRect(){},drawImage(){},setLineDash(){},getLineDash(){return[]},createLinearGradient(){return{addColorStop(){}}},createRadialGradient(){return{addColorStop(){}}},createPattern(){return{}},getImageData(){return{data:new Uint8ClampedArray(4)}},putImageData(){},createImageData(){return{data:new Uint8ClampedArray(4)}},isPointInPath(){return false},getTransform(){return{a:1,b:0,c:0,d:1,e:0,f:0}}};}
+window.HTMLCanvasElement.prototype.getContext=function(){const c=makeCtx();c.canvas=this;return c;};
+window.HTMLCanvasElement.prototype.toDataURL=function(){return 'data:image/png;base64,iVBORw0KGgo=';};
+window.HTMLElement.prototype.getBoundingClientRect = function(){ return { x:0,y:0,top:0,left:0,right:800,bottom:600,width:800,height:600, toJSON(){} }; };
+window.HTMLElement.prototype.scrollIntoView = function(){};
+window.Element.prototype.scrollIntoView = function(){};
+globalThis.IntersectionObserver = class { constructor(cb){this.cb=cb;} observe(){} unobserve(){} disconnect(){} takeRecords(){return [];} };
+globalThis.ResizeObserver = class { observe(){} unobserve(){} disconnect(){} };
+window.matchMedia = window.matchMedia || (() => ({ matches:false, addEventListener(){}, removeEventListener(){}, addListener(){}, removeListener(){} }));
+for (const k of ['window','document','HTMLElement','HTMLCanvasElement','DOMParser','Node','Element','Image','SVGElement','requestAnimationFrame','cancelAnimationFrame','getComputedStyle','devicePixelRatio','XMLSerializer','FileReader','Blob','MouseEvent','KeyboardEvent','Event','CustomEvent','navigator','localStorage','matchMedia']) {
+  try { Object.defineProperty(globalThis,k,{value:window[k],configurable:true,writable:true}); } catch {}
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+await import('../.tmp/app.mjs');
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+await wait(400);
+const doc = window.document;
+const q = (s) => doc.querySelector(s);
+const qa = (s) => [...doc.querySelectorAll(s)];
+const click = (el) => el?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+const out = {};
+
+// 1. Reach the editor with a vector, then apply a real template.
+click(qa('.vec-card')[0]);
+await wait(500);
+click([...qa('.vector-dialog .btn')].find((b) => b.textContent.trim() === 'Use'));
+await wait(1600);
+out.reachedEditor = !!q('.editor');
+const placedVector = window.__veklyCanvas.getObjects();
+out.vectorObjectCount = placedVector.length;
+out.vectorDistinctNames = new Set(placedVector.map((o) => o.name)).size;
+out.vectorFrameNames = placedVector.slice(0, 3).map((o) => o.name);
+click(qa('.rail-btn').find((b) => b.textContent.includes('Templates')));
+await wait(500);
+const mini = qa('.mini-tpl')[0];
+out.miniTplFound = !!mini;
+click(mini);
+await wait(1200);
+out.previewDialog = !!q('.preview-dialog');
+out.previewHasSvg = !!q('.preview-svg svg');
+click([ ...qa('.preview-actions .btn') ].find((b) => b.textContent.trim() === 'Use template'));
+await wait(2200);
+const cv = window.__veklyCanvas;
+const mine = () => (cv ? cv.getObjects() : []);
+const objects = mine();
+out.objectCount = objects.length;
+out.named = objects.filter((o) => !!o.name).length;
+out.frameObjects = objects.filter((o) => String(o.name || '').startsWith('Frame')).length;
+out.illustrationObjects = objects.filter((o) => String(o.name || '').startsWith('Illustration')).length;
+out.backgroundObjects = objects.filter((o) => o.name === 'Background').length;
+out.distinctNames = new Set(objects.map((o) => o.name)).size;
+out.types = objects.reduce((acc, o) => { acc[o.type] = (acc[o.type] || 0) + 1; return acc; }, {});
+out.largestGroup = objects.reduce((max, o) => Math.max(max, o.type === 'group' ? (o._objects || []).length : 0), 0);
+
+// 2. A frame rule can be recoloured without touching its neighbours.
+const outer = objects.find((o) => String(o.name || '').includes('Outer rule'));
+const inner = objects.find((o) => String(o.name || '').includes('Inner rule'));
+if (outer && inner) {
+  const before = inner.fill;
+  outer.set({ fill: '#ff00aa' });
+  cv.requestRenderAll();
+  out.recolouredOne = outer.fill === '#ff00aa';
+  out.neighbourUntouched = inner.fill === before;
+} else {
+  out.recolouredOne = false;
+}
+
+// 3. The layers panel lists every piece, and clicking a row targets exactly it.
+click(qa('.rail-btn').find((b) => b.textContent.includes('Layers')));
+await wait(400);
+const rows = qa('.layer-row');
+out.layerRows = rows.length;
+out.layerNames = rows.slice(0, 4).map((r) => r.querySelector('.layer-name')?.textContent?.trim());
+const targetRow = rows.find((r) => String(r.textContent || '').includes('Outer rule'));
+if (targetRow) {
+  click(targetRow.querySelector('.layer-name'));
+  await wait(200);
+  const activeObject = cv.getActiveObject();
+  out.layerSelectWorks = !!activeObject && String(activeObject.name || '').includes('Outer rule');
+  out.selectionIsSingle = activeObject?.type !== 'activeselection';
+} else {
+  out.layerSelectWorks = false;
+}
+
+// 4. Selecting a corner block and moving it leaves the other three in place.
+const corners = objects.filter((o) => String(o.name || '').includes('Corner'));
+out.cornerCount = corners.length;
+if (corners.length >= 4) {
+  const third = corners[2];
+  const start = { left: third.left, top: third.top };
+  third.set({ left: start.left + 12, top: start.top + 6 });
+  third.setCoords();
+  out.cornerMoved = third.left !== start.left && corners[3].left !== start.left + 12;
+}
+
+// 5. Multi-select from the layers list, then group and ungroup.
+const frameRows = qa('.layer-row').filter((r) => String(r.textContent || '').includes('Frame / Outer rule') || String(r.textContent || '').includes('Frame / Inner rule'));
+if (frameRows.length >= 2) {
+  click(frameRows[0].querySelector('.layer-name'));
+  await wait(120);
+  frameRows[1].querySelector('.layer-name').dispatchEvent(new window.MouseEvent('click', { bubbles: true, shiftKey: true }));
+  await wait(150);
+  out.multiSelection = cv.getActiveObject()?.type;
+  out.multiSelectionSize = cv.getActiveObject()?.getObjects?.().length;
+  window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'g', ctrlKey: true, bubbles: true }));
+  await wait(300);
+  const grouped = cv.getActiveObject();
+  out.grouped = grouped?.type === 'group';
+  out.groupChildren = grouped?.type === 'group' ? grouped._objects.length : 0;
+  out.groupEnterable = grouped?.subTargetCheck === true;
+  out.childRowsAfterGroup = qa('.layer-children .layer-child').length;
+  click(qa('.layer-actions .btn')[1]);
+  await wait(300);
+  out.ungroupedCount = mine().length;
+  out.groupsAfterUngroup = mine().filter((o) => o.type === 'group').length;
+} else {
+  out.multiSelection = 'no rows';
+}
+
+// 6. Export menu offers 2K/4K/8K/16K and carries no technical copy.
+click(q('.export-wrap .btn.primary'));
+await wait(300);
+out.qualityOptions = qa('.export-quality button').map((b) => b.textContent.trim());
+out.qualityPressed = qa('.export-quality button.on').map((b) => b.textContent.trim());
+out.exportSizeHint = q('.export-size')?.textContent?.replace(/\s+/g, ' ').trim();
+out.exportNotePresent = !!q('.export-note');
+out.exportMenuText = q('.export-menu')?.textContent?.replace(/\s+/g, ' ').trim();
+click(qa('.export-quality button').find((b) => b.textContent.trim() === '8K'));
+await wait(200);
+out.qualityPressedAfter = qa('.export-quality button.on').map((b) => b.textContent.trim());
+out.exportSizeAfter8K = q('.export-size')?.textContent?.replace(/\s+/g, ' ').trim();
+click(q('.export-wrap .btn.primary'));
+await wait(200);
+
+// 7. EPS keeps one PostScript path per object and scales without resampling.
+try {
+  const eps = window.__veklyEps ? window.__veklyEps(1) : '';
+  const eps4 = window.__veklyEps ? window.__veklyEps(4) : '';
+  out.epsPaths = (eps.match(/moveto/g) || []).length;
+  out.epsHasBox = /%%BoundingBox: 0 0 800 1100/.test(eps);
+  out.epsBigBox = /%%BoundingBox: 0 0 3200 4400/.test(eps4);
+  out.epsScaled = /4 4 scale/.test(eps4);
+  out.epsNoImage = !/image/i.test(eps);
+} catch (error) {
+  out.epsError = String(error);
+}
+
+// 8. Export keeps the objects apart: SVG has many elements, EPS is transform aware.
+let svgText = '';
+try { svgText = cv.toSVG(); } catch (e) { out.svgError = String(e); }
+out.svgLength = svgText.length;
+out.svgElements = (svgText.match(/<(path|rect|circle|ellipse|polygon|line|text|g)\b/g) || []).length;
+out.svgDistinctFills = new Set((svgText.match(/fill="[^"]+"/g) || [])).size;
+out.svgHasSingleFlatImage = /<image\b/.test(svgText);
+try {
+  const scaled = cv.toSVG({ width: 3200, height: 4400, viewBox: { x: 0, y: 0, width: 800, height: 1100 } });
+  out.svgScaledWidth = /width="3200"/.test(scaled) && /height="4400"/.test(scaled);
+  out.svgScaledViewBox = /viewBox="0 0 800 1100"/.test(scaled);
+  out.svgScaledElements = (scaled.match(/<(path|rect|circle|ellipse|polygon|line|text|g)\b/g) || []).length;
+} catch (error) {
+  out.svgScaleError = String(error);
+}
+console.log(JSON.stringify(out, null, 1));
+
+console.log('ERRORS:', errors.slice(0, 8));

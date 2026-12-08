@@ -268,55 +268,76 @@ function seal(p: Palette, monogram: string, top: string, bottom: string): string
 
 type PatternKind = 'deco' | 'herringbone' | 'dots' | 'waves' | 'chevron' | 'stripe' | 'terrazzo' | 'grid' | 'scallop';
 
-function pattern(kind: PatternKind, p: Palette, id: string): string {
-  const size = 1200;
-  const defs: Record<PatternKind, string> = {
-    deco: `<pattern id="${id}" width="160" height="160" patternUnits="userSpaceOnUse">
-      <path d="M0 160a80 80 0 0 1 160 0" fill="none" stroke="${p.accent}" stroke-width="4"/>
+/** Tile definitions in base units; the tiler scales them up so a pattern
+ * arrives on the canvas as a few dozen real shapes instead of hundreds. */
+const PATTERN_TILES: Record<PatternKind, { w: number; h: number; scale: number; rotate?: number; draw: (p: Palette) => string }> = {
+  deco: {
+    w: 160, h: 160, scale: 3.4,
+    draw: (p) => `<path d="M0 160a80 80 0 0 1 160 0" fill="none" stroke="${p.accent}" stroke-width="4"/>
       <path d="M0 160a56 56 0 0 1 112 0" fill="none" stroke="${p.ink}" stroke-width="2"/>
       <path d="M24 160a32 32 0 0 1 64 0" fill="none" stroke="${p.accent}" stroke-width="4"/>
-      <circle cx="80" cy="152" r="5" fill="${p.ink}"/>
-    </pattern>`,
-    herringbone: `<pattern id="${id}" width="120" height="120" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="120" height="120" fill="${p.bg}"/>
-      <rect x="0" y="0" width="60" height="30" fill="${p.ink}"/>
-      <rect x="60" y="30" width="60" height="30" fill="${p.ink}"/>
-      <rect x="0" y="60" width="60" height="30" fill="${p.accent}"/>
-      <rect x="60" y="90" width="60" height="30" fill="${p.accent}"/>
-    </pattern>`,
-    dots: `<pattern id="${id}" width="90" height="90" patternUnits="userSpaceOnUse">
-      <circle cx="22" cy="22" r="12" fill="${p.ink}"/>
-      <circle cx="67" cy="67" r="7" fill="${p.accent}"/>
-    </pattern>`,
-    waves: `<pattern id="${id}" width="200" height="80" patternUnits="userSpaceOnUse">
-      <path d="M0 40q25-28 50 0t50 0 50 0 50 0" fill="none" stroke="${p.ink}" stroke-width="5"/>
-      <path d="M0 66q25-28 50 0t50 0 50 0 50 0" fill="none" stroke="${p.accent}" stroke-width="2.4"/>
-    </pattern>`,
-    chevron: `<pattern id="${id}" width="120" height="80" patternUnits="userSpaceOnUse">
-      <path d="M0 60 60 20l60 40" fill="none" stroke="${p.ink}" stroke-width="8"/>
-      <path d="M0 80 60 40l60 40" fill="none" stroke="${p.accent}" stroke-width="3"/>
-    </pattern>`,
-    stripe: `<pattern id="${id}" width="64" height="64" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
-      <rect width="34" height="64" fill="${p.ink}"/>
-      <rect x="46" width="8" height="64" fill="${p.accent}"/>
-    </pattern>`,
-    terrazzo: `<pattern id="${id}" width="180" height="180" patternUnits="userSpaceOnUse">
-      ${[[24, 40, 14], [78, 22, 9], [132, 52, 17], [46, 104, 11], [108, 112, 8], [160, 130, 12], [20, 156, 8], [86, 166, 10]]
-        .map(([x, y, r], i) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${i % 3 === 0 ? p.accent : p.ink}" opacity="${i % 3 === 0 ? 1 : .85}"/>`).join('')}
-    </pattern>`,
-    grid: `<pattern id="${id}" width="96" height="96" patternUnits="userSpaceOnUse">
-      <path d="M96 0H0v96" fill="none" stroke="${p.ink}" stroke-width="2.4"/>
-      <circle cx="0" cy="0" r="7" fill="${p.accent}"/>
-    </pattern>`,
-    scallop: `<pattern id="${id}" width="120" height="60" patternUnits="userSpaceOnUse">
-      <path d="M0 60a60 60 0 0 1 120 0" fill="none" stroke="${p.ink}" stroke-width="3"/>
-      <path d="M60 60a60 60 0 0 1 120 0" fill="none" stroke="${p.accent}" stroke-width="3"/>
-    </pattern>`,
-  };
+      <circle cx="80" cy="152" r="5" fill="${p.ink}"/>`,
+  },
+  herringbone: {
+    w: 240, h: 240, scale: 3, rotate: 45,
+    draw: (p) => `<rect x="-1" y="-1" width="122" height="62" fill="${p.ink}"/>
+      <rect x="119" y="59" width="122" height="62" fill="${p.ink}"/>
+      <rect x="-1" y="119" width="122" height="62" fill="${p.accent}"/>
+      <rect x="119" y="179" width="122" height="62" fill="${p.accent}"/>`,
+  },
+  dots: {
+    w: 90, h: 90, scale: 3.4,
+    draw: (p) => `<circle cx="22" cy="22" r="12" fill="${p.ink}"/><circle cx="67" cy="67" r="7" fill="${p.accent}"/>`,
+  },
+  waves: {
+    w: 220, h: 100, scale: 3.4,
+    draw: (p) => `<path d="M0 50q27-30 55 0t55 0 55 0 55 0" fill="none" stroke="${p.ink}" stroke-width="5"/>
+      <path d="M0 80q27-30 55 0t55 0 55 0 55 0" fill="none" stroke="${p.accent}" stroke-width="2.4"/>`,
+  },
+  chevron: {
+    w: 140, h: 100, scale: 4,
+    draw: (p) => `<path d="M0 80 70 30l70 50" fill="none" stroke="${p.ink}" stroke-width="9"/>
+      <path d="M0 100 70 50l70 50" fill="none" stroke="${p.accent}" stroke-width="3.4"/>`,
+  },
+  stripe: {
+    w: 150, h: 150, scale: 3, rotate: 35,
+    draw: (p) => `<rect x="-1" y="-1" width="72" height="153" fill="${p.ink}"/><rect x="95" y="-1" width="20" height="153" fill="${p.accent}"/>`,
+  },
+  terrazzo: {
+    w: 220, h: 220, scale: 3.4,
+    draw: (p) => [[30, 44, 15], [96, 26, 10], [160, 60, 18], [56, 120, 12], [140, 142, 9]]
+      .map(([x, y, r], i) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${i % 3 === 0 ? p.accent : p.ink}"/>`).join(''),
+  },
+  grid: {
+    w: 120, h: 120, scale: 4,
+    draw: (p) => `<path d="M120 0H0v120" fill="none" stroke="${p.ink}" stroke-width="2.4"/><circle cx="0" cy="0" r="8" fill="${p.accent}"/>`,
+  },
+  scallop: {
+    w: 140, h: 80, scale: 4.4,
+    draw: (p) => `<path d="M0 80a70 70 0 0 1 140 0" fill="none" stroke="${p.ink}" stroke-width="3.4"/>
+      <path d="M70 80a70 70 0 0 1 140 0" fill="none" stroke="${p.accent}" stroke-width="3.4"/>`,
+  },
+};
+
+function pattern(kind: PatternKind, p: Palette, id: string): string {
+  const tile = PATTERN_TILES[kind];
+  const size = 1200;
+  const tw = tile.w * tile.scale;
+  const th = tile.h * tile.scale;
+  const span = 500;
+  const cells: string[] = [];
+  let count = 0;
+  for (let y = -span; y < size + span && count < 2600; y += th) {
+    for (let x = -span; x < size + span && count < 2600; x += tw) {
+      cells.push(`<g transform="translate(${n(x)} ${n(y)}) scale(${tile.scale})">${tile.draw(p)}</g>`);
+      count += 1;
+    }
+  }
+  const body = cells.join('');
+  const rotated = tile.rotate ? `<g transform="rotate(${tile.rotate} 600 600)">${body}</g>` : body;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">
-  <defs>${defs[kind]}</defs>
   <rect width="${size}" height="${size}" fill="${p.bg}"/>
-  <rect width="${size}" height="${size}" fill="url(#${id})"/>
+  ${rotated}
 </svg>`;
 }
 
@@ -370,13 +391,21 @@ function frame(kind: FrameKind, p: Palette, id: string): string {
         `<rect x="${x - 9}" y="${y - 9}" width="18" height="18" transform="rotate(45 ${x} ${y})" fill="${p.accent}"/>`).join('')}
       <path d="M${w / 2 - 70} 110h-60M${w / 2 + 70} 110h60M${w / 2 - 70} ${h - 110}h-60M${w / 2 + 70} ${h - 110}h60" ${stroke(p.ink, 1.6)}/>`);
   }
+  const scallops: string[] = [];
+  const r = 46;
+  const left = 150; const top = 150; const right = w - 150; const bottom = h - 150;
+  for (let x = left + r; x <= right - r + 0.1; x += r * 2) {
+    scallops.push(`<path d="M${n(x - r)} ${n(top)}a${r} ${r} 0 0 0 ${n(r * 2)} 0" fill="none" stroke="${p.accent}" stroke-width="2"/>`);
+    scallops.push(`<path d="M${n(x - r)} ${n(bottom)}a${r} ${r} 0 0 1 ${n(r * 2)} 0" fill="none" stroke="${p.accent}" stroke-width="2"/>`);
+  }
+  for (let y = top + r; y <= bottom - r + 0.1; y += r * 2) {
+    scallops.push(`<path d="M${n(left)} ${n(y - r)}a${r} ${r} 0 0 1 0 ${n(r * 2)}" fill="none" stroke="${p.accent}" stroke-width="2"/>`);
+    scallops.push(`<path d="M${n(right)} ${n(y - r)}a${r} ${r} 0 0 0 0 ${n(r * 2)}" fill="none" stroke="${p.accent}" stroke-width="2"/>`);
+  }
   return common(`
-    <defs><pattern id="${id}" width="120" height="120" patternUnits="userSpaceOnUse">
-      <path d="M60 0a60 60 0 0 0 0 120 60 60 0 0 0 0-120z" fill="none" stroke="${p.accent}" stroke-width="2"/>
-    </pattern></defs>
     <rect x="104" y="104" width="${w - 208}" height="${h - 208}" fill="none" stroke="${p.ink}" stroke-width="4"/>
     <rect x="132" y="132" width="${w - 264}" height="${h - 264}" fill="none" stroke="${p.accent}" stroke-width="2"/>
-    <rect x="150" y="150" width="${w - 300}" height="${h - 300}" fill="url(#${id})" opacity=".5"/>`);
+    ${scallops.join('')}`);
 }
 
 /* -------------------------------------------------------------------- labels */

@@ -19,7 +19,7 @@ const shell = (p: Palette, body: string) =>
 /* ------------------------------------------------------------------- lattices */
 
 function hexes(p: Palette): string {
-  const s = 58;
+  const s = 118;
   const dx = Math.sqrt(3) * s;
   const dy = 1.5 * s;
   const pts = (cx: number, cy: number) =>
@@ -40,7 +40,7 @@ function hexes(p: Palette): string {
 }
 
 function lattice(p: Palette): string {
-  const r = 96;
+  const r = 186;
   let out = '';
   let row = 0;
   for (let y = 0; y <= SIZE + r * 2; y += r * 1.6, row += 1) {
@@ -66,7 +66,7 @@ function gingham(p: Palette): string {
 }
 
 function triangles(p: Palette): string {
-  const s = 100;
+  const s = 188;
   const h = (Math.sqrt(3) / 2) * s;
   let out = '';
   let row = 0;
@@ -85,8 +85,8 @@ function triangles(p: Palette): string {
 }
 
 function bricks(p: Palette): string {
-  const bw = 210;
-  const bh = 90;
+  const bw = 400;
+  const bh = 168;
   let out = '';
   let row = 0;
   for (let y = -bh; y < SIZE + bh; y += bh, row += 1) {
@@ -101,7 +101,7 @@ function bricks(p: Palette): string {
 }
 
 function scales(p: Palette): string {
-  const r = 84;
+  const r = 158;
   let out = '';
   let row = 0;
   for (let y = -r; y < SIZE + r * 2; y += r, row += 1) {

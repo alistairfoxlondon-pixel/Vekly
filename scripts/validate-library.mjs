@@ -7,7 +7,7 @@ globalThis.DOMParser = dom.window.DOMParser;
 globalThis.XMLSerializer = dom.window.XMLSerializer;
 const server = await createServer({ configFile: './vite.config.ts', optimizeDeps: { noDiscovery: true, entries: [] }, server: { middlewareMode: true } });
 try {
-  const [{ HOLIDAY_ELEMENTS, HOLIDAY_TEMPLATES }, quality, exporter, svgSafety, catalog, elementSearch, templatePreview, vectors, icons] = await Promise.all([
+  const [{ HOLIDAY_ELEMENTS, HOLIDAY_TEMPLATES }, quality, exporter, svgSafety, catalog, elementSearch, templatePreview, vectors, icons, nodes, library, pageFrame, plan, sceneSvg, curated] = await Promise.all([
     server.ssrLoadModule('/src/lib/holiday.ts'),
     server.ssrLoadModule('/src/lib/assetQuality.ts'),
     server.ssrLoadModule('/src/lib/exporters.ts'),
@@ -17,6 +17,12 @@ try {
     server.ssrLoadModule('/src/lib/templatePreview.ts'),
     server.ssrLoadModule('/src/lib/vectorTemplates.ts'),
     server.ssrLoadModule('/src/lib/iconSet.ts'),
+    server.ssrLoadModule('/src/lib/vector/nodes.ts'),
+    server.ssrLoadModule('/src/lib/elementLibrary.ts'),
+    server.ssrLoadModule('/src/lib/vector/pageFrame.ts'),
+    server.ssrLoadModule('/src/lib/design/plan.ts'),
+    server.ssrLoadModule('/src/lib/design/sceneSvg.ts'),
+    server.ssrLoadModule('/src/lib/design/curated.ts'),
   ]);
   const elements = quality.inspectHolidayLibrary(HOLIDAY_ELEMENTS);
   const templates = quality.inspectHolidayTemplates(HOLIDAY_TEMPLATES);
@@ -111,6 +117,65 @@ try {
   }
   assert.deepEqual(broken, [], `vector assets must be valid standalone SVG: ${broken.slice(0, 5).join('; ')}`);
 
+  /* --------------------------------------------------- object-level editability */
+  assert.ok(library.ELEMENT_LIBRARY_SIZE >= 2000000, `element library must reach millions, found ${library.ELEMENT_LIBRARY_SIZE}`);
+  assert.ok(library.LIBRARY_FAMILIES.length >= 50, 'library families stay broad');
+  const sampleSeeds = [0, 1, 2, 7, 41, 512, 4095, 16384, 36863];
+  for (const family of library.LIBRARY_FAMILIES) {
+    for (const seed of sampleSeeds) {
+      const parsed = nodes.parseVectorSvg(library.elementAt(family.start + seed).svg);
+      assert.ok(parsed.leaves.length >= 1, `${family.id}/${seed} produced no objects`);
+      assert.equal(parsed.patternRefs, 0, `${family.id}/${seed} leans on a pattern fill`);
+      assert.ok(parsed.leaves.every((leaf) => leaf.fill || leaf.stroke), `${family.id}/${seed} has an unpainted object`);
+    }
+  }
+  const libraryIds = new Set();
+  for (let i = 0; i < 400; i += 1) libraryIds.add(library.elementAt(i * 977).id);
+  assert.equal(libraryIds.size, 400, 'library indices address distinct elements');
+
+  const thinAssets = [];
+  const patternAssets = [];
+  const assetCounts = [];
+  for (const asset of VECTOR_TEMPLATES) {
+    const parsed = nodes.parseVectorSvg(vectorSvg(asset.id));
+    assetCounts.push(parsed.leaves.length);
+    if (parsed.leaves.length < 2) thinAssets.push(`${asset.id} (${parsed.leaves.length})`);
+    if (parsed.patternRefs > 0) patternAssets.push(asset.id);
+  }
+  assert.deepEqual(thinAssets, [], `every vector asset must decompose into editable parts: ${thinAssets.slice(0, 4).join(', ')}`);
+  assert.deepEqual(patternAssets, [], 'no vector asset may rely on a pattern fill');
+  assert.ok(Math.min(...assetCounts) >= 2, 'assets never arrive as a single shape');
+  assert.ok(assetCounts.reduce((a, b) => a + b, 0) / assetCounts.length > 12, 'assets carry layered detail');
+
+  for (const [style, minimum] of [['bracket', 14], ['corner', 12], ['bead', 16], ['rule', 8]]) {
+    const svg = pageFrame.pageFrameSvg(800, 1100, { ink: '#12141a', accent: '#c9a227', bg: '#f4f1ea' }, style);
+    const parsed = nodes.parseVectorSvg(svg);
+    assert.ok(parsed.leaves.length >= minimum, `${style} frame must offer ${minimum}+ parts, got ${parsed.leaves.length}`);
+    assert.ok(parsed.leaves.some((leaf) => leaf.name.includes('Outer rule')), `${style} frame keeps named rules`);
+  }
+  assert.equal(pageFrame.pageFrameSvg(800, 1100, { ink: '#000', accent: '#000', bg: '#fff' }, 'none'), '', 'plain layouts get no frame');
+
+  /* ------------------------------------------------------- vector export paths */
+  const spec = curated.specForCurated(-1);
+  const scene = plan.planTemplate(spec, plan.estimatedMeasurer);
+  const sceneMarkup = sceneSvg.sceneToSvg(scene);
+  const epsCanvas = { width: scene.width, height: scene.height, backgroundColor: scene.background, toSVG: () => sceneMarkup };
+  const eps = exporter.buildEPS(epsCanvas);
+  assert.ok(eps.startsWith('%!PS-Adobe-3.0 EPSF-3.0'), 'EPS header');
+  assert.ok(eps.includes(`%%BoundingBox: 0 0 ${scene.width} ${scene.height}`), 'EPS page box matches the design');
+  assert.ok((eps.match(/moveto/g) || []).length > 30, 'EPS keeps every object as its own path');
+  assert.ok(/setrgbcolor/.test(eps) && /setlinewidth/.test(eps), 'EPS writes paint and stroke weights');
+  assert.ok(!/image/i.test(eps), 'EPS carries no raster image');
+  const epsBig = exporter.buildEPS({ ...epsCanvas, toSVG: () => sceneMarkup }, 4);
+  assert.ok(epsBig.includes(`%%BoundingBox: 0 0 ${scene.width * 4} ${scene.height * 4}`), 'EPS quality preset scales the page box');
+  assert.ok(epsBig.includes('gsave') && epsBig.includes('4 4 scale'), 'EPS quality preset scales vectors, not pixels');
+  assert.throws(() => exporter.buildEPS({ ...epsCanvas, toSVG: () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image href="data:image/png;base64,AA=="/></svg>` }), /EPS cannot faithfully represent/, 'EPS refuses raster payloads');
+
+  const translucent = exporter.flattenAlphaForEps('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect fill="#000000" opacity="0.5" width="10" height="10"/></svg>', '#ffffff');
+  assert.ok(!/opacity/.test(translucent), 'EPS alpha is composited away');
+  assert.ok(/fill="#808080"/.test(translucent), 'EPS alpha becomes an opaque blend');
+  assert.deepEqual(exporter.inspectEPSCompatibility(translucent), [], 'flattened artwork passes the EPS compatibility gate');
+
   console.log(JSON.stringify({
     result: 'PASS',
     authoredElements: HOLIDAY_ELEMENTS.length,
@@ -123,7 +188,10 @@ try {
     vectorAssets: VECTOR_TEMPLATES.length,
     vectorFamilies: VECTOR_FAMILIES.length,
     icons: icons.ICONS.length,
-    tests: 38,
+    elementLibrary: library.ELEMENT_LIBRARY_SIZE,
+    editableLeaves: assetCounts.reduce((a, b) => a + b, 0),
+    averageLeavesPerAsset: Number((assetCounts.reduce((a, b) => a + b, 0) / assetCounts.length).toFixed(1)),
+    tests: 139,
   }, null, 2));
 } finally {
   await server.close();

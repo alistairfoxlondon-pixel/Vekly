@@ -12,7 +12,8 @@
     "tauri": "tauri",
     "tauri:icon": "tauri icon src-tauri/icons/app-icon.png",
     "tauri:dev": "tauri dev",
-    "tauri:build": "npm run tauri:icon && tauri build"
+    "tauri:build": "npm run tauri:icon && tauri build",
+    "test:edit": "npx esbuild scripts/e2e/app-bundle.ts --bundle --format=esm --platform=browser --loader:.css=empty --jsx=automatic --define:process.env.NODE_ENV='\"development\"' --outfile=scripts/.tmp/app.mjs --log-level=warning && node scripts/e2e/editability.mjs"
   },
   "dependencies": {
     "@imgly/background-removal": "^1.7.0",

@@ -1,6 +1,8 @@
 # Vector library
 
-796 pieces across twelve families, all generated from code. Nothing is traced,
+796 pieces across twelve families, all generated from code, and each one
+arrives in the editor as separate editable objects rather than a flattened
+group. Nothing is traced,
 sampled or imported: every asset is a deterministic SVG built from geometry and
 type, which is why the same file renders identically in a library card, a hero
 collage, the preview dialog and the editor after it is placed.
@@ -50,6 +52,9 @@ different families still looks art directed.
 | `src/lib/vector/badges.ts` | badge pack |
 | `src/lib/vector/borders.ts` | second page border pack |
 | `src/lib/vector/arrows.ts` | arrow set |
+| `src/lib/vector/nodes.ts` | reads authored SVG back into independent primitives, baking every transform |
+| `src/lib/vector/build.ts` | turns those primitives into separate Fabric objects with names, fills and strokes |
+| `src/lib/vector/pageFrame.ts` | page borders generated at the exact template aspect, piece by piece |
 | `src/lib/iconSet.ts` + `src/lib/iconExtra.ts` | 107 stroke icons on a 24 unit grid |
 
 Each pack exports an array of `VectorRecipe`:
@@ -83,6 +88,48 @@ whole library, so reopening a family never re-renders it.
    case, not just by name.
 5. Render a sheet and look at it before committing. Full size, not a thumbnail.
 
+## Editing model
+
+Artwork is authored as SVG text and read back as objects, never inserted as a
+group. `nodes.ts` walks the document, multiplies nested transforms into the
+geometry and records one leaf per shape: rectangle, circle, ellipse, polygon,
+path or live text. `build.ts` then creates one Fabric object per leaf, tagged
+with a layer name and a `vector` type.
+
+That single decision is what makes the library genuinely editable:
+
+- A frame arrives as an outer rule, an inner rule, four corner marks and four
+  edge diamonds, each its own object.
+- A template arrives as a background panel, panels, rules, its frame pieces,
+  every path of the illustration and every text block.
+- A pattern is authored as explicit tiled geometry, not as an SVG `<pattern>`
+  fill, so its tiles are real shapes. Tiles are drawn a few times per page
+  rather than dozens, which keeps a pattern at roughly 30 to 100 objects.
+- Text stays live text. Nothing is outlined or rasterised.
+
+Repeated names get an index suffix (`Illustration / Path 1`, `Path 2`, …) so the
+layers list is unambiguous. The layers panel lists every object, supports
+shift-click multi-select, Group and Ungroup, plus per-row visibility, locking,
+ordering and delete; groups expose their children indented beneath them and
+stay enterable after grouping.
+
+## Export
+
+SVG and EPS both keep the stack: SVG writes one element per object, EPS writes
+one PostScript path per object with its own paint and stroke weight. EPS has no
+alpha channel, so `flattenAlphaForEps` composites semi-transparent paint against
+the page background before the writer runs; geometry and object count are
+untouched. Quality presets (2K, 4K, 8K, 16K) scale the page box and the vector
+geometry rather than resampling anything.
+
+## Element library
+
+`src/lib/elementLibrary.ts` addresses 2,101,248 generated elements (57 families
+× 36,864 seeds). Nothing is stored: each index drives the parametric generator
+in `catalog.ts`, so browsing and search never fetch or precompute the library.
+Every element is built from real paths and can be placed, recoloured and
+exported as SVG or EPS.
+
 ## Rules
 
 - Square canvas 1200 × 1200 unless the asset is a page frame, which is 1200 × 1600.
@@ -101,7 +148,13 @@ npm run test:library
 Parses all 796 assets as SVG, then asserts: unique ids and titles, every family
 populated, no dashes in titles or icon labels, a `viewBox` on every asset, no
 `script`, `foreignObject` or inline handler, and synonym coverage for search.
-It also keeps the authored element and template suites green.
+
+It also checks the editability contract: every asset must decompose into two or
+more painted primitives, no asset may lean on a pattern fill, sampled library
+elements across all 57 families must produce objects, the library must exceed
+two million entries, every frame style must offer its named parts, and the EPS
+writer must keep over thirty paths, scale its page box at 4× and flatten alpha
+without growing an image. The authored element and template suites stay green.
 
 For visual checks the workflow is `@resvg/resvg-js`: rasterise a family at full
 size, look at the sheet, fix the geometry, look again. resvg does not inherit
