@@ -9,7 +9,7 @@ import {
   Underline, PenTool, Maximize2, Save, Star, Square, Circle as CircleIcon, Triangle as TriangleIcon, Minus,
   ArrowUp, ArrowDown, Home, RefreshCw, FolderOpen, Eraser, MousePointer2, AlignLeft, AlignCenter, AlignRight,
   Ungroup, SlidersHorizontal, Pencil, LetterSpacing, LineHeight, PanelLeftClose, PanelLeftOpen, BringToFront,
-  SendToBack, Boxes, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceBetween, AlignVerticalSpaceBetween,
+  SendToBack, Boxes, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceBetween, AlignVerticalSpaceBetween, Grid3x3,
 } from 'lucide-react';
 import {
   CATEGORIES, FONTS, FONT_CATEGORIES, GOOGLE_FONTS, MOTIFS, PALETTES, SYSTEM_FONTS, TEMPLATE_KINDS,
@@ -190,12 +190,17 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
   const [ctxMore, setCtxMore] = useState(false);
+  const [repeatOpen, setRepeatOpen] = useState(false);
+  const [repeatCols, setRepeatCols] = useState(2);
+  const [repeatRows, setRepeatRows] = useState(1);
+  const [repeatGap, setRepeatGap] = useState(24);
   const [panelOpen, setPanelOpen] = useState(true);
   const [fontQuery, setFontQuery] = useState('');
   const [pageBg, setPageBg] = useState('#FFFFFF');
   const [exportQuality, setExportQuality] = useState<2 | 4 | 8 | 16>(4);
   const [exportSelOnly, setExportSelOnly] = useState(false);
   const [showGrid, setShowGrid] = useState(false);
+  useEffect(() => { gridRef.current = showGrid ? 40 : 0; }, [showGrid]);
   const [drawMode, setDrawMode] = useState(false);
   const [drawColor, setDrawColor] = useState('#111827');
   const [drawWidth, setDrawWidth] = useState(5);
@@ -242,6 +247,7 @@ export default function App() {
   const historyRef = useRef<{ undo: string[]; redo: string[] }>({ undo: [], redo: [] });
   const historyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fitRef = useRef(1);
+  const gridRef = useRef(0);
   const guidesRef = useRef<{ x: any; y: any } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const pendingRef = useRef<Pending | null>(null);
@@ -520,6 +526,40 @@ export default function App() {
     }
   }
 
+  /** Step and repeat: copy the selection across and down, keeping the gaps. */
+  async function repeatSelection() {
+    const cv = c(); if (!cv) return;
+    const act = cv.getActiveObject(); if (!act) return;
+    const objs: any[] = act.type === 'activeselection' ? (act as any).getObjects() : [act];
+    if (!objs.length) return;
+    const boxes = objs.map((o) => o.getBoundingRect());
+    const left = Math.min(...boxes.map((b) => b.left));
+    const top = Math.min(...boxes.map((b) => b.top));
+    const width = Math.max(...boxes.map((b) => b.left + b.width)) - left;
+    const height = Math.max(...boxes.map((b) => b.top + b.height)) - top;
+    let added = 0;
+    for (let row = 0; row < repeatRows; row += 1) {
+      for (let col = 0; col < repeatCols; col += 1) {
+        if (!row && !col) continue;
+        for (const src of objs) {
+          try {
+            const clone: any = await src.clone(['name', 'vxType']);
+            clone.set({
+              left: (src.left || 0) + col * (width + repeatGap),
+              top: (src.top || 0) + row * (height + repeatGap),
+            });
+            clone.setCoords();
+            cv.add(clone);
+            added += 1;
+          } catch { /* skip one copy */ }
+        }
+      }
+    }
+    setRepeatOpen(false);
+    cv.requestRenderAll();
+    if (added) { pushHistory(); bump(); showToast(`Placed ${added} cop${added === 1 ? 'y' : 'ies'}`); }
+  }
+
   /* ---------------- snapping ---------------- */
   const GUIDE = '#4f7cf7';
 
@@ -555,7 +595,7 @@ export default function App() {
       .filter((o: any) => o !== target && o.name !== '__guide' && o.visible !== false && o.vxType !== 'background')
       .map((o: any) => o.getBoundingRect());
     const zoom = Math.max(0.15, fitRef.current || 1);
-    const result = computeSnap(box, others, { w, h }, 6 / zoom);
+    const result = computeSnap(box, others, { w, h }, 6 / zoom, gridRef.current);
     if (result.dx || result.dy) {
       target.set({ left: (target.left || 0) + result.dx, top: (target.top || 0) + result.dy });
       target.setCoords();
@@ -1813,6 +1853,19 @@ export default function App() {
                     </div>
                   </>
                 )}
+                <div className="ctx-more-wrap repeat-wrap">
+                  <button className={`icon-btn ${repeatOpen ? 'on' : ''}`} title="Step and repeat" aria-expanded={repeatOpen} onClick={() => setRepeatOpen((v) => !v)}><Grid3x3 size={15} /></button>
+                  {repeatOpen && (
+                    <div className="ctx-flyout repeat-flyout">
+                      <span className="fly-label">Step and repeat</span>
+                      <div className="fly-row"><span>Across</span><input type="number" min={1} max={8} value={repeatCols} onChange={(e) => setRepeatCols(Math.max(1, Math.min(8, +e.target.value || 1)))} aria-label="Copies across" /></div>
+                      <div className="fly-row"><span>Down</span><input type="number" min={1} max={8} value={repeatRows} onChange={(e) => setRepeatRows(Math.max(1, Math.min(8, +e.target.value || 1)))} aria-label="Copies down" /></div>
+                      <div className="fly-row"><span>Gap</span><input type="range" min={0} max={160} step={4} value={repeatGap} onChange={(e) => setRepeatGap(+e.target.value)} aria-label="Gap between copies" /></div>
+                      <p className="repeat-total">{repeatCols * repeatRows - 1 === 0 ? 'Set a second copy' : `${repeatCols * repeatRows - 1} new ${repeatCols * repeatRows - 1 === 1 ? 'copy' : 'copies'}`}</p>
+                      <button className="btn small primary repeat-go" onClick={() => void repeatSelection()}>Place copies</button>
+                    </div>
+                  )}
+                </div>
                 {!isImage && <label className="color-chip" title={strokeOnly ? 'Stroke colour' : 'Fill colour'}><input type="color" value={paintVal.startsWith('#') ? paintVal : ACCENT} onChange={(e) => mutate(strokeOnly ? { stroke: e.target.value } : { fill: e.target.value })} /><span style={{ background: paintVal.startsWith('#') ? paintVal : ACCENT }} /></label>}
                 {isImage && <button className="icon-btn" title="Flip" onClick={() => mutate({ flipX: !act.flipX })}><RefreshCw size={15} /></button>}
                 {act.type === 'group' && <button className="icon-btn" title="Ungroup" onClick={ungroupActive}><Ungroup size={15} /></button>}

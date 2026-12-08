@@ -275,6 +275,17 @@ try {
   assert.equal(stacked.dy, 3, 'tops and bottoms snap vertically');
   assert.equal(stacked.guideY, 500, 'the horizontal guide follows the snapped edge');
 
+  const gridSnap = snap.computeSnap({ left: 43, top: 203, width: 40, height: 40 }, [], page, 6, 40);
+  assert.equal(gridSnap.dx, -3, 'grid lines pull objects to the grid when it is shown');
+  assert.equal(gridSnap.dy, -3, 'both axes follow the grid');
+  assert.equal(gridSnap.guideX, 40, 'the guide lands on the grid line');
+  const offGrid = snap.computeSnap({ left: 60, top: 60, width: 10, height: 10 }, [], page, 6, 40);
+  assert.equal(offGrid.dx, 0, 'grid snapping respects the threshold');
+  const edgeWins = snap.computeSnap({ left: 44.5, top: 300, width: 20, height: 20 }, [{ left: 45, top: 0, width: 10, height: 10 }], page, 6, 40);
+  assert.ok(Math.abs(edgeWins.dx - 0.5) < 0.001, 'a closer object edge outranks the grid');
+  const noGrid = snap.computeSnap({ left: 43, top: 203, width: 40, height: 40 }, [], page, 6);
+  assert.equal(noGrid.dx, 0, 'grid snapping is off unless the grid is visible');
+
   /* ------------------------------------------------------------ export layers */
   assert.equal(exporter.layerKeyFor('Frame / Outer rule', 'path'), 'Frame', 'prefixed objects share a layer');
   assert.equal(exporter.layerKeyFor('The Midnight Market', 'textbox'), 'Type', 'type gets its own layer');
@@ -308,7 +319,7 @@ try {
     elementLibrary: library.ELEMENT_LIBRARY_SIZE,
     editableLeaves: assetCounts.reduce((a, b) => a + b, 0),
     averageLeavesPerAsset: Number((assetCounts.reduce((a, b) => a + b, 0) / assetCounts.length).toFixed(1)),
-    tests: 203,
+    tests: 209,
   }, null, 2));
 } finally {
   await server.close();

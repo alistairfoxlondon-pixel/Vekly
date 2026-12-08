@@ -463,6 +463,14 @@ h4.panel-sub { margin: 6px 0 0; font-size: 10.5px; text-transform: uppercase; le
 .fly-row input[type="range"] { width: 100%; }
 .fly-label { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); font-weight: 700; }
 .fly-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.repeat-wrap .ctx-flyout { width: 244px; display: flex; flex-direction: column; gap: 10px; }
+.repeat-wrap .fly-row { grid-template-columns: 62px 1fr; }
+.repeat-wrap .fly-row input[type="number"] {
+  width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--r-xs);
+  font-size: 12px; font-weight: 600; color: var(--ink); background: var(--paper);
+}
+.repeat-total { margin: 0; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.repeat-go { width: 100%; justify-content: center; }
 .ctx-size { font-size: 12px; font-weight: 700; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .resize-select { width: auto; max-width: 168px; height: 34px; padding: 4px 28px 4px 10px; font-size: 12px; }
 .ctx-kind { font-weight: 600; font-size: 13px; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }

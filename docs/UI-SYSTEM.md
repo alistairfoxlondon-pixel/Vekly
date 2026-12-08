@@ -97,9 +97,13 @@ top, middle or bottom, plus distribute horizontally or vertically. Alignment use
 the selection's own bounding edges, and distribution equalises the gaps while
 the outermost objects stay put. Dragging a single object snaps it to the page
 edges, the page centres and the edges and centres of every other object within a
-few pixels, and shows a hairline guide for each axis that caught. Guides live
-outside the artwork: they never reach the layers panel, project files or an
-export.
+few pixels, and shows a hairline guide for each axis that caught. With the Grid
+toggle on, the same 40px layout grid joins the snap targets. Guides live outside
+the artwork: they never reach the layers panel, project files or an export.
+
+Step and repeat in the context bar copies the selection across and down by whole
+objects plus a gap, up to eight by eight. It works on one object or a whole
+multi-selection, which is how one corner ornament becomes a border.
 
 The Elements panel starts with an icon set, a row of eight page frames, a row of
 eight corner ornaments and the shape tools, then the browsable library. Frames

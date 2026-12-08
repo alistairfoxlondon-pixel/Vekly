@@ -325,6 +325,47 @@ try {
   }
 } catch (error) { errors.push('export scope: ' + error); }
 
+// 7f. Step and repeat places copies with even gaps and closes its panel.
+try {
+  cv.discardActiveObject();
+  await wait(100);
+  const src = cv.getObjects().find((o) => o.name !== '__guide' && o.vxType !== 'background');
+  if (src) {
+    cv.setActiveObject(src);
+    cv.requestRenderAll();
+    await wait(200);
+    const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    const before = cv.getObjects().filter((o) => o.name !== '__guide').length;
+    click(q('.repeat-wrap > .icon-btn'));
+    await wait(250);
+    out.repeatOpen = !!q('.repeat-flyout');
+    const across = q('.repeat-flyout input[type="number"]');
+    if (across) {
+      setValue.call(across, '3');
+      across.dispatchEvent(new window.Event('input', { bubbles: true }));
+      across.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
+    await wait(200);
+    click(q('.repeat-go'));
+    await wait(700);
+    const after = cv.getObjects().filter((o) => o.name !== '__guide');
+    out.repeatAdded = after.length - before;
+    const sameName = after.filter((o) => o.name === src.name);
+    const xs = new Set(sameName.map((o) => Math.round(o.getBoundingRect().left)));
+    out.repeatSpread = xs.size;
+    out.repeatEvenGaps = (() => {
+      const sorted = sameName.map((o) => o.getBoundingRect()).sort((a, b) => a.left - b.left);
+      if (sorted.length < 3) return false;
+      const g1 = sorted[1].left - (sorted[0].left + sorted[0].width);
+      const g2 = sorted[2].left - (sorted[1].left + sorted[1].width);
+      return Math.abs(g1 - g2) < 1.5 && g1 > 0;
+    })();
+    out.repeatClosed = !q('.repeat-flyout');
+    cv.discardActiveObject();
+    cv.requestRenderAll();
+  }
+} catch (error) { errors.push('repeat: ' + error); }
+
 // 8. Export keeps the objects apart: SVG has many elements, EPS is transform aware.
 let svgText = '';
 try { svgText = cv.toSVG(); } catch (e) { out.svgError = String(e); }
